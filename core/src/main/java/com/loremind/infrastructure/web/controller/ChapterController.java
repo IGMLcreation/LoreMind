@@ -59,6 +59,17 @@ public class ChapterController {
         return ResponseEntity.ok(chapterMapper.toDTO(updated));
     }
 
+    /** Rattache le chapitre à une méthode guidée, ou l'en détache ({@code method} nul ou vide). */
+    @PutMapping("/{id}/guided-method")
+    public ResponseEntity<ChapterDTO> setGuidedMethod(@PathVariable String id, @RequestBody GuidedMethodRequest req) {
+        if (!chapterService.chapterExists(id)) {
+            return ResponseEntity.notFound().build();
+        }
+        return ResponseEntity.ok(chapterMapper.toDTO(chapterService.setGuidedMethod(id, req.method())));
+    }
+
+    public record GuidedMethodRequest(String method) {}
+
     @DeleteMapping("/{id}")
     public ResponseEntity<Void> deleteChapter(@PathVariable String id) {
         chapterService.deleteChapter(id);

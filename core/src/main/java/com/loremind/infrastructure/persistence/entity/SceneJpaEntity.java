@@ -8,6 +8,7 @@ import com.loremind.infrastructure.persistence.converter.RoomListJsonConverter;
 import com.loremind.infrastructure.persistence.converter.SceneBattlemapListJsonConverter;
 import com.loremind.infrastructure.persistence.converter.SceneBranchListJsonConverter;
 import com.loremind.infrastructure.persistence.converter.StringListJsonConverter;
+import com.loremind.infrastructure.persistence.converter.StringMapJsonConverter;
 import jakarta.persistence.*;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -17,6 +18,8 @@ import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.HashMap;
+import java.util.Map;
 
 /**
  * Entité JPA pour la persistance des Scenes en base de données PostgreSQL.
@@ -47,6 +50,10 @@ public class SceneJpaEntity {
 
     @Column
     private String icon;
+
+    /** Rôle de la scène dans la méthode guidée du chapitre (V30), ou null. */
+    @Column(name = "guided_role", length = 64)
+    private String guidedRole;
 
     /** Type narratif du nœud (Niveau 2). Défaut GENERIC ; colonne dotée d'un default SQL (V13). */
     @Enumerated(EnumType.STRING)
@@ -108,6 +115,12 @@ public class SceneJpaEntity {
     @Convert(converter = StringListJsonConverter.class)
     @Builder.Default
     private List<String> illustrationImageIds = new ArrayList<>();
+
+    /** Placement de certaines illustrations dans le livret PDF (id d'image → placement). JSON dans colonne TEXT. */
+    @Column(name = "illustration_placements", columnDefinition = "TEXT")
+    @Convert(converter = StringMapJsonConverter.class)
+    @Builder.Default
+    private Map<String, String> illustrationPlacements = new HashMap<>();
 
     /**
      * Battlemaps Foundry : liste de paires { media + sidecar } étiquetées

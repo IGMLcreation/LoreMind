@@ -42,6 +42,13 @@ public class BrainSidecarProperties {
      */
     private String workingDir;
 
+    /**
+     * Fichier ou ecrire la sortie du Brain (journal date : requetes, erreurs du
+     * fournisseur IA, traces Python). Vide = sortie heritee du Core, donc perdue
+     * quand l'application tourne sans console.
+     */
+    private String logFile;
+
     public boolean isEnabled() { return enabled; }
     public void setEnabled(boolean enabled) { this.enabled = enabled; }
 
@@ -50,4 +57,7 @@ public class BrainSidecarProperties {
 
     public String getWorkingDir() { return workingDir; }
     public void setWorkingDir(String workingDir) { this.workingDir = workingDir; }
+
+    public String getLogFile() { return logFile; }
+    public void setLogFile(String logFile) { this.logFile = logFile; }
 }

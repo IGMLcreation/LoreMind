@@ -1,5 +1,6 @@
 package com.loremind.infrastructure.web.mapper;
 
+import com.loremind.domain.campaigncontext.structure.ImagePlacement;
 import com.loremind.domain.campaigncontext.structure.Chapter;
 import com.loremind.infrastructure.web.dto.campaigncontext.ChapterDTO;
 import org.springframework.stereotype.Component;
@@ -29,8 +30,11 @@ public class ChapterMapper {
         dto.setGmNotes(chapter.getGmNotes());
         dto.setPlayerObjectives(chapter.getPlayerObjectives());
         dto.setNarrativeStakes(chapter.getNarrativeStakes());
+        dto.setGuidedMethod(chapter.getGuidedMethod());
         dto.setRelatedPageIds(copyList(chapter.getRelatedPageIds()));
         dto.setIllustrationImageIds(copyList(chapter.getIllustrationImageIds()));
+        dto.setIllustrationPlacements(ImagePlacement.sanitize(chapter.getIllustrationPlacements(),
+                chapter.getIllustrationImageIds()));
         return dto;
     }
 
@@ -49,6 +53,8 @@ public class ChapterMapper {
                 .narrativeStakes(dto.getNarrativeStakes())
                 .relatedPageIds(copyList(dto.getRelatedPageIds()))
                 .illustrationImageIds(copyList(dto.getIllustrationImageIds()))
+                .illustrationPlacements(ImagePlacement.sanitize(dto.getIllustrationPlacements(),
+                        dto.getIllustrationImageIds()))
                 .build();
     }
 

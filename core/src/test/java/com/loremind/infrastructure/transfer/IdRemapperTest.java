@@ -84,6 +84,19 @@ class IdRemapperTest {
                 IdRemapper.remapStringList(MAP, List.of("1", "999", "2")));
     }
 
+    // --- remapStringKeys (placement des illustrations : id d'image → placement) ---
+
+    @Test
+    void remapStringKeys_null_donneCarteVide() {
+        assertEquals(Map.of(), IdRemapper.remapStringKeys(MAP, null));
+    }
+
+    @Test
+    void remapStringKeys_remappeLesClesEtGardeLesValeurs() {
+        assertEquals(Map.of("100", "FADE_BOTTOM", "999", "BANNER"),
+                IdRemapper.remapStringKeys(MAP, Map.of("1", "FADE_BOTTOM", "999", "BANNER")));
+    }
+
     // --- remapPrerequisites --------------------------------------------------
 
     @Test

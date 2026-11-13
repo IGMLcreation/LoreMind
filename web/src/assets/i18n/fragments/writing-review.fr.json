@@ -14,6 +14,7 @@
       "PACING": "Rythme",
       "NARRATION": "Narration"
     },
+    "methodHint": "Une méthode guidée peut aider : {{method}}",
     "rules": {
       "WRITE-001-CORRIDOR": {
         "observation": "« {{entity}} » enchaîne {{count}} scènes sans aucun choix ni embranchement.",
@@ -58,7 +59,8 @@
       "WRITE-009-SINGLE-ENDING": {
         "observation": "« {{entity}} », dernière scène de l'arc « {{arc}} », ne prévoit ni choix ni sortie.",
         "why": "Une fin unique écrite d'avance enlève leur poids aux décisions des joueurs.",
-        "question": "Que se passe-t-il si les personnages échouent, ou s'ils changent de camp ?"
+        "question": "Que se passe-t-il si les personnages échouent, ou s'ils changent de camp ?",
+        "observationNoArc": "« {{entity}} », dernière scène de la campagne, ne prévoit ni choix ni sortie."
       },
       "WRITE-010-UNTYPED-SCENES": {
         "observation": "{{percent}} % des scènes de la campagne n'ont pas de type ({{count}} scènes).",
@@ -67,11 +69,11 @@
       },
       "WRITE-011-ISOLATED-SCENE": {
         "observation": "« {{entity}} » n'est reliée à aucune autre scène : aucun lien n'y mène et aucun n'en part.",
-        "why": "Dans un chapitre construit avec des liens, une scène isolée a de bonnes chances de n'être jamais jouée : rien n'y conduit les joueurs.",
+        "why": "Dans une aventure construite avec des liens, une scène isolée a de bonnes chances de n'être jamais jouée : rien n'y conduit les joueurs.",
         "question": "Depuis quelle scène les joueurs pourraient-ils arriver ici, et où cette scène les mène-t-elle ensuite ?"
       },
       "WRITE-012-CHOKEPOINT": {
-        "observation": "« {{entity}} » est un passage obligé : tous les chemins du chapitre passent par elle ({{count}} scène(s) dans ce cas).",
+        "observation": "« {{entity}} » est un passage obligé : tous les chemins de l'aventure passent par elle ({{count}} scène(s) dans ce cas).",
         "why": "Si les joueurs échouent ici, ratent l'indice ou prennent une autre direction, l'histoire s'arrête. Un passage obligé ne pose problème que s'il peut être raté.",
         "question": "Que se passe-t-il si les joueurs échouent ou contournent cette scène ? Un autre chemin pourrait-il mener à la suite ?"
       },
@@ -99,6 +101,26 @@
         "observation": "« {{entity}} » n'a qu'une seule accroche.",
         "why": "Si cette unique raison ne parle pas aux joueurs, l'aventure démarre à contrecœur. Plusieurs accroches de nature différente leur laissent choisir pourquoi s'en mêler.",
         "question": "Quelle autre raison, personnelle ou intéressée, pourrait pousser les personnages à agir ?"
+      },
+      "WRITE-018-METHOD-INCOMPLETE": {
+        "observation": "« {{entity}} » suit une méthode guidée, mais {{count}} de ses {{total}} temps n'ont pas de scène.",
+        "why": "Chaque temps de la méthode a un rôle dans le rythme de l'aventure. S'il en manque un, la montée de tension ou la conclusion risque de tomber à plat.",
+        "question": "Ce temps manque-t-il vraiment à ton histoire, ou une scène déjà écrite le tient-elle sans que tu l'aies indiqué ?"
+      },
+      "WRITE-019-TRIAL-IS-COMBAT": {
+        "observation": "« {{entity}} » tient le rôle de l'épreuve, mais c'est devenu un combat.",
+        "why": "Dans un donjon en 5 salles, la deuxième salle se règle autrement qu'à l'épée : énigme, négociation, obstacle. Elle laisse briller les personnages qui ne sont pas des combattants et varie le rythme avant le climax.",
+        "question": "Comment les joueurs pourraient-ils franchir cette salle sans se battre ?"
+      },
+      "WRITE-020-CONCLUSION-FEW-CLUES": {
+        "observation": "La conclusion « {{entity}} » n'est atteinte que par {{incoming}} piste(s).",
+        "why": "L'enquête en nœuds repose sur trois chemins vers la conclusion : si les joueurs en ratent un, il leur en reste deux. Avec moins de trois, un seul raté peut bloquer toute l'enquête.",
+        "question": "Quelle autre piste pourrait contenir un indice menant à la conclusion ?"
+      },
+      "WRITE-021-PLAN-WITHOUT-SIGNS": {
+        "observation": "Dans « {{entity}} », {{count}} étapes du plan sur {{total}} ne disent pas ce que les joueurs peuvent en voir.",
+        "why": "Un plan que les joueurs ne voient pas avancer ne leur laisse aucune occasion de réagir : ils découvrent la catastrophe une fois qu'elle est arrivée. Chaque étape devrait laisser une trace, une rumeur ou une victime.",
+        "question": "Pour chaque étape, qu'est-ce que les personnages pourraient remarquer, et que pourraient-ils faire pour la contrarier ?"
       }
     }
   }

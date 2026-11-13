@@ -100,6 +100,7 @@ export const INVESTIGATION_METHOD: GuidedMethod = {
 
   toDraft(answers: GuidedAnswers) {
     const scene = (prefix: string, type: SceneType, choicesKey = 'clues', secretKey?: string): GuidedSceneSpec => ({
+      role: prefix,
       name: answer(answers, `${prefix}.name`) ?? '',
       description: answer(answers, `${prefix}.description`),
       type,

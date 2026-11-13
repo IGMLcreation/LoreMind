@@ -65,6 +65,11 @@ class ContentExportImportRoundTripTest {
     @Autowired private ImportService importService;
 
     @Autowired private GameSystemJpaRepository gameSystemRepo;
+    @Autowired private com.loremind.infrastructure.persistence.jpa.SpellJpaRepository spellRepo;
+    @Autowired private com.loremind.infrastructure.persistence.jpa.SheetSpellJpaRepository sheetSpellRepo;
+    private Long seedGameSystemId;
+    private Long seedSpellId;
+    private Long seedEnemyId;
     @Autowired private LoreJpaRepository loreRepo;
     @Autowired private LoreNodeJpaRepository loreNodeRepo;
     @Autowired private TemplateJpaRepository templateRepo;
@@ -136,7 +141,17 @@ class ContentExportImportRoundTripTest {
     void seedExportAndImport() throws IOException {
         // ----- 1. Prep -----
         GameSystemJpaEntity gs = gameSystemRepo.save(GameSystemJpaEntity.builder()
-                .name("RT System").description("d").foundryActorType("npc").isPublic(true).build());
+                .name("RT System").description("d").foundryActorType("npc").isPublic(true)
+                .spellTemplate(List.of(com.loremind.domain.shared.template.TemplateField.builder()
+                        .name("Portée").type(com.loremind.domain.shared.template.FieldType.TEXT).build()))
+                .build());
+        seedGameSystemId = gs.getId();
+        // Catalogue de sorts du système : enregistré dans l'ordre inverse de son rang.
+        spellRepo.save(com.loremind.infrastructure.persistence.entity.SpellJpaEntity.builder()
+                .gameSystemId(gs.getId()).name("RT Voile").order(1).build());
+        seedSpellId = spellRepo.save(com.loremind.infrastructure.persistence.entity.SpellJpaEntity.builder()
+                .gameSystemId(gs.getId()).name("RT Éclair").level("1").school("Évocation")
+                .description("Un trait de brume.").values(java.util.Map.of("Portée", "12 m")).order(0).build()).getId();
 
         LoreJpaEntity lore = loreRepo.save(LoreJpaEntity.builder().name("RT Lore").description("d").build());
         LoreNodeJpaEntity rootNode = loreNodeRepo.save(LoreNodeJpaEntity.builder()
@@ -238,8 +253,14 @@ class ContentExportImportRoundTripTest {
         // Progression d'une VRAIE quête (modèle Niveau 1) : référence le quest id.
         questProgressionRepo.save(QuestProgressionJpaEntity.builder()
                 .playthroughId(pt.getId()).questId(quest.getId()).status(ProgressionStatus.IN_PROGRESS).build());
-        characterRepo.save(CharacterJpaEntity.builder()
+        CharacterJpaEntity hero = characterRepo.save(CharacterJpaEntity.builder()
                 .name("RT Hero").campaignId(campaign.getId()).playthroughId(pt.getId()).order(0).build());
+        // Sorts connus : le PJ et l'ennemi connaissent « RT Éclair ».
+        seedEnemyId = enemy.getId();
+        sheetSpellRepo.save(com.loremind.infrastructure.persistence.entity.SheetSpellJpaEntity.builder()
+                .ownerType("character").ownerId(hero.getId()).spellId(seedSpellId).order(0).build());
+        sheetSpellRepo.save(com.loremind.infrastructure.persistence.entity.SheetSpellJpaEntity.builder()
+                .ownerType("enemy").ownerId(enemy.getId()).spellId(seedSpellId).order(0).build());
 
         // Comptes AVANT export (l'export complet est GLOBAL → tout sera doublé).
         campaignsBefore = campaignRepo.count();
@@ -354,6 +375,46 @@ class ContentExportImportRoundTripTest {
         assertEquals(2 * questsBefore, questProgressionRepo.count());
         assertEquals(2 * charactersBefore, characterRepo.count());
         assertEquals((int) playthroughsBefore, result.created().get("playthroughs"));
+    }
+
+    @Test
+    void import_keepsSpellCatalogue_ofGameSystems() {
+        GameSystemJpaEntity imported = gameSystemRepo.findAll().stream()
+                .filter(g -> "RT System".equals(g.getName()) && !g.getId().equals(seedGameSystemId))
+                .findFirst().orElseThrow();
+
+        assertEquals("Portée", imported.getSpellTemplate().get(0).getName());
+        var spells = spellRepo.findByGameSystemIdOrderByOrderAsc(imported.getId());
+        assertEquals(List.of("RT Éclair", "RT Voile"), spells.stream().map(s -> s.getName()).toList());
+        assertEquals("1", spells.get(0).getLevel());
+        assertEquals("Évocation", spells.get(0).getSchool());
+        assertEquals("Un trait de brume.", spells.get(0).getDescription());
+        assertEquals(java.util.Map.of("Portée", "12 m"), spells.get(0).getValues());
+        // L'original garde son catalogue.
+        assertEquals(2, spellRepo.findByGameSystemIdOrderByOrderAsc(seedGameSystemId).size());
+    }
+
+    @Test
+    void import_remapsKnownSpells_ofSheets() {
+        Long importedSystemId = gameSystemRepo.findAll().stream()
+                .filter(g -> "RT System".equals(g.getName()) && !g.getId().equals(seedGameSystemId))
+                .findFirst().orElseThrow().getId();
+        Long importedSpellId = spellRepo.findByGameSystemIdOrderByOrderAsc(importedSystemId).get(0).getId();
+        Long importedEnemyId = enemyRepo.findAll().stream()
+                .filter(e -> "RT Enemy".equals(e.getName()) && !e.getId().equals(seedEnemyId))
+                .findFirst().orElseThrow().getId();
+
+        // Les liens importés désignent la fiche ET le sort importés, pas les originaux.
+        assertEquals(List.of(importedSpellId),
+                sheetSpellRepo.findByOwnerTypeAndOwnerIdOrderByOrderAsc("character", importedHero.getId())
+                        .stream().map(l -> l.getSpellId()).toList());
+        assertEquals(List.of(importedSpellId),
+                sheetSpellRepo.findByOwnerTypeAndOwnerIdOrderByOrderAsc("enemy", importedEnemyId)
+                        .stream().map(l -> l.getSpellId()).toList());
+        assertEquals(List.of(seedSpellId),
+                sheetSpellRepo.findByOwnerTypeAndOwnerIdOrderByOrderAsc("enemy", seedEnemyId)
+                        .stream().map(l -> l.getSpellId()).toList());
+        assertEquals(4, sheetSpellRepo.count());
     }
 
     @Test

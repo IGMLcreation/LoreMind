@@ -209,7 +209,7 @@
       @if (!editing) {
         <section class="detail-section arcs-section">
           <div class="section-header">
-            <h2>{{ 'campaignDetail.arcsTitle' | translate }}</h2>
+            <h2>{{ (implicitArc ? 'campaignDetail.adventuresTitle' : 'campaignDetail.arcsTitle') | translate }}</h2>
             <div class="section-header-actions">
               @if (showQuickAddScene) {
                 <button class="btn-add" (click)="quickAddScene()" [disabled]="quickSceneInFlight">
@@ -217,18 +217,44 @@
                   {{ 'campaignDetail.quickScene' | translate }}
                 </button>
               }
-              <button class="btn-add" (click)="createArc()">
-                <lucide-icon [img]="Plus" [size]="14"></lucide-icon>
-                {{ 'campaignDetail.newArc' | translate }}
-              </button>
+              @if (implicitArc) {
+                <button class="btn-add" (click)="createAdventure()">
+                  <lucide-icon [img]="Plus" [size]="14"></lucide-icon>
+                  {{ 'campaignDetail.newAdventure' | translate }}
+                </button>
+              } @else {
+                <button class="btn-add" (click)="createArc()">
+                  <lucide-icon [img]="Plus" [size]="14"></lucide-icon>
+                  {{ 'campaignDetail.newArc' | translate }}
+                </button>
+              }
               <!-- Mentor d'écriture (M3) : écrire une aventure question par question. -->
               <a class="btn-add btn-guided" [routerLink]="['/campaigns', campaign.id, 'guided']">
                 <lucide-icon [img]="Sparkles" [size]="14"></lucide-icon>
                 {{ 'guided.entry' | translate }}
               </a>
+              <!-- Entraînement aux règles : trancher des situations tirées des scènes. -->
+              <a class="btn-add btn-add--secondary btn-training" [routerLink]="['/campaigns', campaign.id, 'rule-training']"
+                [title]="'ruleTraining.entryTitle' | translate">
+                <lucide-icon [img]="GraduationCap" [size]="14"></lucide-icon>
+                {{ 'ruleTraining.entry' | translate }}
+              </a>
             </div>
           </div>
-          @if (arcs.length > 0 && !flatMode) {
+          <!-- Arc créé d'office, seul et vide : on montre directement ses chapitres (les
+          aventures), pas une carte « Arc principal » que l'auteur n'a jamais créée. -->
+          @if (implicitArc) {
+            <div class="arcs-grid">
+              @for (a of adventures; track a.chapter.id) {
+                <button type="button" class="arc-card adventure-card" (click)="openAdventure(a.chapter)">
+                  <lucide-icon [img]="BookOpen" [size]="24" class="arc-icon"></lucide-icon>
+                  <span class="arc-name">{{ a.chapter.name }}</span>
+                  <span class="arc-meta">{{ 'campaignDetail.scenesCount' | translate:{ n: a.scenes } }}</span>
+                </button>
+              }
+            </div>
+          }
+          @if (arcs.length > 0 && !flatMode && !implicitArc) {
             <div class="arcs-grid" cdkDropList cdkDropListOrientation="mixed"
               (cdkDropListDropped)="dropArc($event)">
               @for (arc of arcs; track arc.id) {
@@ -261,6 +287,21 @@
               </a>
               <button type="button" class="empty-alt-action" (click)="createArc()">
                 {{ 'campaignDetail.organizeInArcs' | translate }}
+              </button>
+            </div>
+          }
+          <!-- Portes secondaires, discrètes : la structure en arcs (tant que l'arc est implicite)
+          et la quête annexe — une histoire facultative, à proposer pendant un creux. Son dossier
+          n'apparaît dans le volet qu'à partir de la première. -->
+          @if (arcs.length > 0) {
+            <div class="section-alt-links">
+              @if (implicitArc) {
+                <button type="button" class="empty-alt-action" (click)="createArc()">
+                  {{ 'campaignDetail.organizeInArcs' | translate }}
+                </button>
+              }
+              <button type="button" class="empty-alt-action" (click)="createSideQuest()">
+                {{ 'campaignDetail.addSideQuest' | translate }}
               </button>
             </div>
           }

@@ -1,19 +1,19 @@
 {
   "playthroughFlagsManager": {
-    "empty": "Aucun fait référencé. Ajoutez une condition « Quand un fait est vrai » sur au moins une quête pour qu'il apparaisse ici.",
+    "empty": "Aucun fait référencé. Ajoutez une condition « Quand un fait est vrai » sur au moins une aventure ou une quête pour qu'il apparaisse ici.",
     "true": "vrai",
     "false": "faux"
   },
   "prerequisiteEditor": {
-    "empty": "Aucune condition — la quête est immédiatement disponible.",
-    "questCompletedLabel": "Quête terminée :",
-    "noOtherQuest": "(aucune autre quête)",
+    "empty": "Aucune condition — disponible immédiatement.",
+    "questCompletedLabel": "Aventure ou quête terminée :",
+    "noOtherQuest": "(aucune autre)",
     "sessionReachedLabel": "À partir de la session :",
     "flagSetLabel": "Quand le fait est vrai :",
     "flagNamePlaceholder": "nom_du_fait",
     "removePrerequisite": "Retirer ce prérequis",
     "addCondition": "Ajouter une condition",
-    "menuAfterQuest": "Après une autre quête",
+    "menuAfterQuest": "Après une autre aventure ou quête",
     "menuFromSession": "À partir d'une session",
     "menuWhenFlag": "Quand un fait est vrai"
   },

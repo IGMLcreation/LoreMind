@@ -3,6 +3,8 @@ package com.loremind.infrastructure.web.dto.campaigncontext;
 import lombok.Data;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.HashMap;
+import java.util.Map;
 
 /**
  * DTO pour l'entité Quest (API REST). Calqué sur {@code ChapterDTO}.
@@ -48,4 +50,7 @@ public class QuestDTO {
 
     /** IDs des images (Shared Kernel) illustrant la quête. */
     private List<String> illustrationImageIds = new ArrayList<>();
+
+    /** Placement de certaines illustrations dans le livret PDF : id d'image → placement (absent = automatique). */
+    private Map<String, String> illustrationPlacements = new HashMap<>();
 }

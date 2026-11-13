@@ -69,9 +69,18 @@
     },
     "loreLinked": "Seulement les pages liées à la campagne",
     "loreAll": "Tout le lore",
+    "themeLabel": "Habillage",
+    "themeClassic": "Classique",
+    "themeClassicHint": "Mise en page sobre sur fond blanc.",
+    "themeParchment": "Parchemin",
+    "themeParchmentHint": "Fond parchemin, titres à capitales et encadrés façon livre de jeu de rôle. Le mode impression retire le fond.",
     "formatLabel": "Format",
     "print": "Mode impression",
     "printHint": "Sans aplats de couleur, pour économiser l'encre.",
+    "refsLabel": "Renvois",
+    "refsHint": "Un PNJ ou un adversaire cité par son nom complet reçoit sa page — « Bertoul le colporteur (p. 9) » — et un lien cliquable vers sa fiche.",
+    "shortNames": "Reconnaître aussi les prénoms seuls",
+    "shortNamesHint": "« Maëlis » pour « Maëlis la Discrète ». Plus de renvois, mais à relire : un homonyme sans fiche recevrait le même renvoi.",
     "confirm": "Générer le PDF"
   }
 }

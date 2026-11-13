@@ -140,7 +140,9 @@ export class CampaignService {
         .set('format', opts.format)
         .set('print', String(opts.print))
         .set('sections', opts.sections.join(','))
-        .set('lore', opts.lore);
+        .set('lore', opts.lore)
+        .set('theme', opts.theme)
+        .set('shortNames', String(opts.shortNames));
     }
     return this.http.get(`${this.apiUrl}/${id}/pdf-export`, { responseType: 'blob', params });
   }

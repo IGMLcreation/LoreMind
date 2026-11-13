@@ -44,14 +44,24 @@ export class TemplateFieldsEditorComponent {
   /** Hint affichee sous le label. */
   @Input() hint?: string;
 
+  /**
+   * Ne propose que le texte et le nombre (modèle de sort : une image ou une liste
+   * clé/valeur n'a pas de valeur simple à ranger dans un sort).
+   */
+  @Input() simpleOnly = false;
+
   @Output() fieldsChange = new EventEmitter<TemplateField[]>();
 
   constructor(private translate: TranslateService) {}
 
   get typeOptions(): { value: FieldType; label: string }[] {
-    return [
+    const simple: { value: FieldType; label: string }[] = [
       { value: 'TEXT', label: this.translate.instant('templateFieldsEditor.typeText') },
-      { value: 'NUMBER', label: this.translate.instant('templateFieldsEditor.typeNumber') },
+      { value: 'NUMBER', label: this.translate.instant('templateFieldsEditor.typeNumber') }
+    ];
+    if (this.simpleOnly) return simple;
+    return [
+      ...simple,
       { value: 'IMAGE', label: this.translate.instant('templateFieldsEditor.typeImage') },
       { value: 'KEY_VALUE_LIST', label: this.translate.instant('templateFieldsEditor.typeKeyValue') }
     ];

@@ -37,10 +37,18 @@ import { LanguageService } from '../../services/language.service';
     .lang-switcher__label {
       font-weight: 500;
     }
+    /* Sans fond ni couleur, la liste gardait l'aspect clair du navigateur. */
     .lang-switcher__select {
       padding: 0.35rem 0.5rem;
       border-radius: 6px;
+      background: var(--color-bg, #1f2937);
+      border: 1px solid var(--color-border, #374151);
+      color: var(--color-text, #e0e0e0);
+      font-family: inherit;
+      font-size: 0.9rem;
+      outline: none;
     }
+    .lang-switcher__select:focus { border-color: var(--color-primary, #6c63ff); }
   `],
 })
 export class LanguageSwitcherComponent {

@@ -246,4 +246,68 @@ class ChapterServiceTest {
         assertFalse(result);
         verify(chapterRepository, times(1)).existsById("invalid-id");
     }
+
+    // --- Méthode guidée ---
+
+    @Test
+    void updateChapter_keepsTheGuidedMethod() {
+        testChapter.setGuidedMethod("five-room");
+        when(chapterRepository.findById("chapter-1")).thenReturn(Optional.of(testChapter));
+        when(chapterRepository.save(any(Chapter.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        Chapter result = chapterService.updateChapter("chapter-1",
+                Chapter.builder().name("Renommé").arcId("arc-1").order(1).build());
+
+        assertEquals("Renommé", result.getName());
+        assertEquals("five-room", result.getGuidedMethod());
+    }
+
+    @Test
+    void setGuidedMethod_attachesTheMethod_withoutTouchingScenes() {
+        when(chapterRepository.findById("chapter-1")).thenReturn(Optional.of(testChapter));
+        when(chapterRepository.save(any(Chapter.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(sceneRepository.findByChapterId("chapter-1")).thenReturn(List.of(
+                Scene.builder().id("s1").chapterId("chapter-1").build()));
+
+        Chapter result = chapterService.setGuidedMethod("chapter-1", " investigation ");
+
+        assertEquals("investigation", result.getGuidedMethod());
+        verify(sceneRepository, never()).save(any(Scene.class));
+    }
+
+    @Test
+    void setGuidedMethod_changingOrRemovingTheMethod_clearsSceneRoles() {
+        testChapter.setGuidedMethod("five-room");
+        Scene withRole = Scene.builder().id("s1").chapterId("chapter-1").guidedRole("room1").build();
+        Scene withoutRole = Scene.builder().id("s2").chapterId("chapter-1").build();
+        when(chapterRepository.findById("chapter-1")).thenReturn(Optional.of(testChapter));
+        when(chapterRepository.save(any(Chapter.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(sceneRepository.findByChapterId("chapter-1")).thenReturn(List.of(withRole, withoutRole));
+
+        Chapter result = chapterService.setGuidedMethod("chapter-1", null);
+
+        assertNull(result.getGuidedMethod());
+        assertNull(withRole.getGuidedRole());
+        verify(sceneRepository).save(withRole);
+        verify(sceneRepository, never()).save(withoutRole);
+    }
+
+    @Test
+    void setGuidedMethod_sameMethod_keepsSceneRoles() {
+        testChapter.setGuidedMethod("five-room");
+        when(chapterRepository.findById("chapter-1")).thenReturn(Optional.of(testChapter));
+        when(chapterRepository.save(any(Chapter.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        chapterService.setGuidedMethod("chapter-1", "five-room");
+
+        verify(sceneRepository, never()).findByChapterId(anyString());
+    }
+
+    @Test
+    void setGuidedMethod_malformedIdentifier_throws() {
+        when(chapterRepository.findById("chapter-1")).thenReturn(Optional.of(testChapter));
+
+        assertThrows(IllegalArgumentException.class, () -> chapterService.setGuidedMethod("chapter-1", "<script>"));
+        verify(chapterRepository, never()).save(any(Chapter.class));
+    }
 }

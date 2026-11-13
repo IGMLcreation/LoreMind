@@ -15,6 +15,21 @@
   box-sizing: border-box;
 }
 
+// Couleurs du thème sombre. Une trentaine de feuilles de style écrivent
+// `var(--color-…, <repli>)` : tant que ces variables n'existaient pas, c'est le repli qui
+// s'appliquait, et plusieurs replis étaient ceux d'un thème clair (cartes blanches, texte
+// gris foncé sur fond sombre). Les définir ici les met toutes d'accord.
+:root {
+  --color-bg: #1f2937;          // fond d'un champ ou d'une ligne posée sur une surface
+  --color-surface: #111827;     // fond d'une carte
+  --color-border: #374151;
+  --color-text: #e0e0e0;        // = couleur de texte du body
+  --color-text-muted: #9aa0aa;
+  --color-primary: #6c63ff;     // = .btn-primary
+  --color-accent: #7a5cff;
+  --color-danger: #ef4444;      // = .btn-danger
+}
+
 body {
   font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
   background: #0a0a14;

@@ -6,6 +6,9 @@ import { ImageService } from '../../services/image.service';
 import { Image } from '../../services/image.model';
 import { ImageLayout } from '../../services/template.model';
 import { ImageUploaderComponent } from '../image-uploader/image-uploader.component';
+import { ImagePlacement } from '../../services/campaign.model';
+import { ImagePlacementsComponent } from '../image-placements/image-placements.component';
+import { prunePlacements } from '../image-placements/image-placement';
 
 /**
  * Composant reutilisable de galerie d'images.
@@ -25,10 +28,16 @@ import { ImageUploaderComponent } from '../image-uploader/image-uploader.compone
  *   <app-image-gallery [imageIds]="scene.illustrationImageIds"></app-image-gallery>
  *   <app-image-gallery [imageIds]="tempIds" [editable]="true"
  *                      (imageIdsChange)="tempIds = $event"></app-image-gallery>
+ *
+ * Illustrations d'un arc, d'un chapitre, d'une scene ou d'une quete : en passant `placements`,
+ * la galerie editable affiche sous les vignettes le menu « placement dans le livret PDF » de
+ * chaque image (cf. app-image-placements).
+ *   <app-image-gallery [imageIds]="ids" [editable]="true" (imageIdsChange)="ids = $event"
+ *                      [placements]="placements" (placementsChange)="placements = $event"></app-image-gallery>
  */
 @Component({
     selector: 'app-image-gallery',
-    imports: [LucideAngularModule, ImageUploaderComponent, TranslatePipe],
+    imports: [LucideAngularModule, ImageUploaderComponent, ImagePlacementsComponent, TranslatePipe],
     templateUrl: './image-gallery.component.html',
     styleUrls: ['./image-gallery.component.scss']
 })
@@ -54,6 +63,15 @@ export class ImageGalleryComponent {
 
   /** Emet la nouvelle liste quand l'utilisateur ajoute/retire une image. */
   @Output() imageIdsChange = new EventEmitter<string[]>();
+
+  /**
+   * Placement de chaque image dans le livret PDF (id d'image → placement). Null (defaut) : la
+   * galerie ne propose pas ce reglage. Fourni, et en mode edition : un menu par image.
+   */
+  @Input() placements: Record<string, ImagePlacement> | null = null;
+
+  /** Emet la nouvelle carte quand un placement change, ou quand une image placee est retiree. */
+  @Output() placementsChange = new EventEmitter<Record<string, ImagePlacement>>();
 
   /** ID de l'image actuellement ouverte en lightbox (null = ferme). */
   lightboxId: string | null = null;
@@ -97,7 +115,10 @@ export class ImageGalleryComponent {
     // On supprime aussi cote serveur pour ne pas laisser d'image orpheline.
     // Best-effort : on n'attend pas le retour pour emettre la nouvelle liste.
     this.imageService.delete(id).subscribe({ error: () => { /* best-effort : erreur ignorée volontairement */ } });
-    this.imageIdsChange.emit(this.imageIds.filter(i => i !== id));
+    const remaining = this.imageIds.filter(i => i !== id);
+    this.imageIdsChange.emit(remaining);
+    // Une image retiree perd son placement.
+    if (this.placements?.[id]) this.placementsChange.emit(prunePlacements(this.placements, remaining));
   }
 
   openLightbox(id: string): void {

@@ -88,6 +88,9 @@
           </app-dynamic-fields-form>
         </div>
 
+        <!-- Sorts connus, choisis dans le catalogue du système (rien ne s'affiche s'il n'y en a pas). -->
+        <app-sheet-spells mode="edit" sheet="enemy" [campaignId]="campaignId" [ownerId]="enemyId"></app-sheet-spells>
+
         <div class="actions">
           <button type="button" class="btn-primary" [disabled]="!name.trim()" (click)="submit()">
             <lucide-icon [img]="Save" [size]="16"></lucide-icon>

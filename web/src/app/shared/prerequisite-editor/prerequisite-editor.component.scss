@@ -44,6 +44,7 @@
   border-radius: 6px;
   font-size: 0.88rem;
   background: var(--color-bg, #fafafa);
+  color: inherit;          // sans quoi le champ garde le texte noir du navigateur
 
   &:focus {
     outline: none;
@@ -92,7 +93,7 @@
   background: var(--color-surface, #fff);
   border: 1px solid var(--color-border, #e2e2e2);
   border-radius: 8px;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4);
   overflow: hidden;
 
   button {
@@ -101,8 +102,9 @@
     text-align: left;
     padding: 0.55rem 0.75rem;
     font-size: 0.88rem;
+    color: inherit;
     cursor: pointer;
 
-    &:hover { background: rgba(66, 133, 244, 0.08); }
+    &:hover { background: rgba(108, 99, 255, 0.15); }
   }
 }

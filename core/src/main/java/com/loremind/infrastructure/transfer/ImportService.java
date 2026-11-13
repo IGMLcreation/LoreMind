@@ -1,10 +1,13 @@
 package com.loremind.infrastructure.transfer;
 
+import com.loremind.infrastructure.persistence.entity.SheetSpellJpaEntity;
+import com.loremind.infrastructure.persistence.jpa.SheetSpellJpaRepository;
 import com.loremind.infrastructure.transfer.dto.ContentExport;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.io.InputStream;
+import java.util.Map;
 
 /**
  * Façade d'IMPORT de contenu en mode FUSION.
@@ -44,6 +47,7 @@ public class ImportService {
     private final CampaignContentInserter campaignContentInserter;
     private final PlayStateInserter playStateInserter;
     private final ImportReferenceRemapper referenceRemapper;
+    private final SheetSpellJpaRepository sheetSpellRepo;
 
     public ImportService(ImportArchiveParser archiveParser,
                          ImageImporter imageImporter,
@@ -51,7 +55,8 @@ public class ImportService {
                          LoreContentInserter loreContentInserter,
                          CampaignContentInserter campaignContentInserter,
                          PlayStateInserter playStateInserter,
-                         ImportReferenceRemapper referenceRemapper) {
+                         ImportReferenceRemapper referenceRemapper,
+                         SheetSpellJpaRepository sheetSpellRepo) {
         this.archiveParser = archiveParser;
         this.imageImporter = imageImporter;
         this.storedFileImporter = storedFileImporter;
@@ -59,6 +64,7 @@ public class ImportService {
         this.campaignContentInserter = campaignContentInserter;
         this.playStateInserter = playStateInserter;
         this.referenceRemapper = referenceRemapper;
+        this.sheetSpellRepo = sheetSpellRepo;
     }
 
     @Transactional
@@ -79,10 +85,34 @@ public class ImportService {
         loreContentInserter.insert(export, maps, result);
         campaignContentInserter.insert(export, maps, result);
         playStateInserter.insert(export, maps, result);
+        insertSheetSpells(export, maps);
 
         // 4. 2e passe de remapping.
         referenceRemapper.remap(maps);
 
         return result.build();
+    }
+
+    /**
+     * Sorts connus des fiches : chaque lien est remappé vers la fiche et le sort importés. Un
+     * lien dont la fiche ou le sort n'est pas dans le bundle est laissé de côté.
+     */
+    private void insertSheetSpells(ContentExport export, ImportIdMaps maps) {
+        if (export.sheetSpells() == null) return;
+        for (ContentExport.SheetSpellDto d : export.sheetSpells()) {
+            if (d == null || d.ownerType() == null) continue;
+            Map<Long, Long> owners = switch (d.ownerType()) {
+                case "character" -> maps.characterMap;
+                case "npc" -> maps.npcMap;
+                case "enemy" -> maps.enemyMap;
+                default -> null;
+            };
+            Long ownerId = owners == null ? null : owners.get(d.ownerId());
+            Long spellId = maps.spellMap.get(d.spellId());
+            if (ownerId == null || spellId == null) continue;
+            sheetSpellRepo.save(SheetSpellJpaEntity.builder()
+                    .ownerType(d.ownerType()).ownerId(ownerId).spellId(spellId).order(d.order())
+                    .build());
+        }
     }
 }

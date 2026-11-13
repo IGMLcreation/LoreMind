@@ -1,0 +1,260 @@
+<div class="training">
+  <a class="training-back" [routerLink]="['/campaigns', campaignId]">
+    <lucide-icon [img]="ArrowLeft" [size]="14"></lucide-icon>
+    {{ 'ruleTraining.back' | translate }}
+  </a>
+
+  <h1>
+    <lucide-icon [img]="GraduationCap" [size]="22"></lucide-icon>
+    {{ 'ruleTraining.title' | translate }}
+  </h1>
+  @if (options?.gameSystemName) {
+    <p class="training-system">{{ options?.gameSystemName }}</p>
+  }
+
+  @switch (phase) {
+    @case ('loading') {
+      <p class="training-status" role="status">{{ 'ruleTraining.loading' | translate }}</p>
+    }
+
+    @case ('loadFailed') {
+      <p class="training-error" role="alert">{{ 'ruleTraining.loadFailed' | translate }}</p>
+    }
+
+    @case ('noSystem') {
+      <div class="training-empty">
+        <p>{{ 'ruleTraining.noSystem' | translate }}</p>
+        <a class="btn-primary" [routerLink]="['/campaigns', campaignId]" [queryParams]="{ edit: 'system' }">
+          {{ 'ruleTraining.chooseSystem' | translate }}
+        </a>
+      </div>
+    }
+
+    @case ('noRules') {
+      <div class="training-empty">
+        <p>{{ 'ruleTraining.noRules' | translate:{ name: options?.gameSystemName } }}</p>
+        <a class="btn-primary" [routerLink]="['/game-systems', options?.gameSystemId, 'edit']">
+          {{ 'ruleTraining.addRules' | translate }}
+        </a>
+      </div>
+    }
+
+    @case ('setup') {
+      <p class="training-intro">{{ 'ruleTraining.intro' | translate }}</p>
+
+      @if (notice) {
+        <p class="training-error" role="alert">{{ notice | translate:noticeParams }}</p>
+      }
+
+      <section class="training-block">
+        <h2>{{ 'ruleTraining.scenesTitle' | translate }}</h2>
+        @if (adventures.length === 0) {
+          <p class="training-hint">{{ 'ruleTraining.noScene' | translate }}</p>
+        } @else {
+          <p class="training-hint">{{ 'ruleTraining.scenesHint' | translate:{ max: maxScenes } }}</p>
+          @for (adventure of adventures; track adventure.id) {
+            <fieldset class="adventure">
+              <legend>
+                <label class="check">
+                  <input type="checkbox" [checked]="isAdventureSelected(adventure)" (change)="toggleAdventure(adventure)" />
+                  <span>{{ adventure.name }}</span>
+                </label>
+                @if (adventure.sideQuest) {
+                  <span class="tag">{{ 'ruleTraining.sideQuest' | translate }}</span>
+                }
+              </legend>
+              <ul class="check-list">
+                @for (scene of adventure.scenes; track scene.id) {
+                  <li>
+                    <label class="check" [class.check--disabled]="!canSelectScene(scene.id)">
+                      <input type="checkbox" [checked]="isSceneSelected(scene.id)"
+                        [disabled]="!canSelectScene(scene.id)" (change)="toggleScene(scene.id)" />
+                      <span>{{ scene.name }}</span>
+                    </label>
+                    @if (scene.type !== 'GENERIC') {
+                      <span class="tag">{{ ('sceneType.' + scene.type) | translate }}</span>
+                    }
+                  </li>
+                }
+              </ul>
+            </fieldset>
+          }
+        }
+      </section>
+
+      <section class="training-block">
+        <div class="block-head">
+          <h2>{{ 'ruleTraining.sectionsTitle' | translate }}</h2>
+          @if (sectionsWereTouched) {
+            <button type="button" class="link-button" (click)="resetSections()">
+              {{ 'ruleTraining.sectionsReset' | translate }}
+            </button>
+          }
+        </div>
+        <p class="training-hint">{{ 'ruleTraining.sectionsHint' | translate }}</p>
+        @if (otherLanguageCount > 0) {
+          <p class="training-hint other-language">
+            {{ otherLanguageNoteKey | translate:{ count: otherLanguageCount } }}
+            <button type="button" class="link-button" (click)="toggleOtherLanguage()">
+              {{ (showOtherLanguage ? 'ruleTraining.otherLanguageHide' : 'ruleTraining.otherLanguageShow') | translate }}
+            </button>
+          </p>
+        }
+        <ul class="check-list check-list--sections">
+          @for (section of visibleSections; track section.title) {
+            <li>
+              <label class="check">
+                <input type="checkbox" [checked]="isSectionSelected(section.title)" (change)="toggleSection(section.title)" />
+                <span>{{ section.title }}</span>
+              </label>
+              @if (section.otherLanguage) {
+                <span class="tag tag--language">{{ 'ruleTraining.otherLanguageTag' | translate }}</span>
+              }
+              @switch (stateOf(section.title)) {
+                @case ('review') {
+                  <span class="tag tag--review">{{ 'ruleTraining.stateReview' | translate }}</span>
+                }
+                @case ('new') {
+                  <span class="tag tag--new">{{ 'ruleTraining.stateNew' | translate }}</span>
+                }
+                @default {
+                  <span class="tag">{{ 'ruleTraining.stateSeen' | translate:{ count: seenCount(section.title) } }}</span>
+                }
+              }
+            </li>
+          }
+        </ul>
+        @if (overBudget) {
+          <p class="training-hint training-hint--warn">{{ 'ruleTraining.sectionsOverBudget' | translate }}</p>
+        }
+      </section>
+
+      <div class="training-actions">
+        <button type="button" class="btn-primary" [disabled]="!canStart" (click)="start()">
+          <lucide-icon [img]="Sparkles" [size]="14"></lucide-icon>
+          {{ 'ruleTraining.start' | translate }}
+        </button>
+        @if (!canStart) {
+          <span class="training-hint">{{ 'ruleTraining.needsSection' | translate }}</span>
+        }
+      </div>
+    }
+
+    @case ('preparing') {
+      <div class="training-wait" role="status">
+        <span class="spinner" aria-hidden="true"></span>
+        <div>
+          <p class="training-wait-title">{{ 'ruleTraining.preparing' | translate }}</p>
+          <p class="training-hint">{{ 'ruleTraining.preparingHint' | translate }}</p>
+        </div>
+      </div>
+    }
+
+    @case ('drill') {
+      @if (current; as state) {
+        <div class="drill-head">
+          <span class="drill-progress">{{ 'ruleTraining.progress' | translate:{ n: index + 1, total: drills.length } }}</span>
+          <span class="tag">{{ state.drill.sceneName || ('ruleTraining.generalScene' | translate) }}</span>
+          <button type="button" class="link-button drill-stop" (click)="stop()">{{ 'ruleTraining.stop' | translate }}</button>
+        </div>
+        @if (index === 0 && series && series.dropped > 0) {
+          <p class="training-hint">
+            {{ (series.dropped === 1 ? 'ruleTraining.droppedOne' : 'ruleTraining.droppedMany') | translate:{ count: series.dropped } }}
+          </p>
+        }
+
+        <article class="drill" aria-live="polite">
+          <p class="drill-situation">{{ state.drill.situation }}</p>
+
+          <label class="drill-label" for="drill-answer">{{ 'ruleTraining.answerLabel' | translate }}</label>
+          <textarea id="drill-answer" rows="4" [(ngModel)]="state.answer"
+            [placeholder]="'ruleTraining.answerPlaceholder' | translate"></textarea>
+
+          @if (!state.revealed) {
+            <div class="training-actions">
+              <button type="button" class="btn-primary" (click)="reveal()">
+                <lucide-icon [img]="BookOpen" [size]="14"></lucide-icon>
+                {{ 'ruleTraining.reveal' | translate }}
+              </button>
+            </div>
+          } @else {
+            <section class="answer-key">
+              <h2>{{ 'ruleTraining.rulesSay' | translate }}</h2>
+              <p class="answer-source">{{ 'ruleTraining.excerptFrom' | translate:{ title: state.drill.section } }}</p>
+              <blockquote>{{ state.drill.excerpt }}</blockquote>
+
+              <h3>{{ 'ruleTraining.aiReading' | translate }}</h3>
+              <p class="answer-ruling">{{ state.drill.ruling }}</p>
+              <p class="training-hint">{{ 'ruleTraining.aiReadingHint' | translate }}</p>
+            </section>
+
+            <section class="compare">
+              @if (state.review; as review) {
+                <p [class]="'verdict verdict--' + review.verdict">
+                  {{ ('ruleTraining.verdict.' + review.verdict) | translate }}
+                </p>
+                <p class="compare-feedback">{{ review.feedback }}</p>
+              } @else {
+                <button type="button" class="btn-secondary" [disabled]="!state.answer.trim() || state.comparing"
+                  (click)="compare()">
+                  <lucide-icon [img]="Sparkles" [size]="14"></lucide-icon>
+                  {{ (state.comparing ? 'ruleTraining.comparing' : 'ruleTraining.compare') | translate }}
+                </button>
+                @if (!state.answer.trim()) {
+                  <span class="training-hint">{{ 'ruleTraining.compareNeedsAnswer' | translate }}</span>
+                }
+                @if (state.compareFailed) {
+                  <p class="training-error" role="alert">
+                    {{ 'ruleTraining.compareFailedReason' | translate:{ reason: state.compareError } }}
+                  </p>
+                }
+              }
+            </section>
+
+            <div class="rate">
+              <span class="rate-question">{{ 'ruleTraining.rateQuestion' | translate }}</span>
+              <button type="button" class="btn-rate btn-rate--known" (click)="rate('known')">
+                <lucide-icon [img]="Check" [size]="14"></lucide-icon>
+                {{ 'ruleTraining.known' | translate }}
+              </button>
+              <button type="button" class="btn-rate btn-rate--review" (click)="rate('review')">
+                <lucide-icon [img]="RotateCcw" [size]="14"></lucide-icon>
+                {{ 'ruleTraining.review' | translate }}
+              </button>
+            </div>
+          }
+        </article>
+      }
+    }
+
+    @case ('summary') {
+      <section class="summary">
+        <h2>{{ 'ruleTraining.summaryTitle' | translate }}</h2>
+        <p class="summary-score">{{ 'ruleTraining.summaryScore' | translate:{ known: knownCount, total: drills.length } }}</p>
+
+        @if (sectionsToReview.length > 0) {
+          <h3>{{ 'ruleTraining.summaryReviewTitle' | translate }}</h3>
+          <ul class="summary-list">
+            @for (title of sectionsToReview; track title) {
+              <li>{{ title }}</li>
+            }
+          </ul>
+          <button type="button" class="btn-secondary" (click)="openRules()">
+            <lucide-icon [img]="ExternalLink" [size]="14"></lucide-icon>
+            {{ 'ruleTraining.openRules' | translate }}
+          </button>
+        } @else {
+          <p class="training-hint">{{ 'ruleTraining.summaryAllKnown' | translate }}</p>
+        }
+
+        <div class="training-actions">
+          <button type="button" class="btn-primary" (click)="backToSetup()">
+            <lucide-icon [img]="ArrowRight" [size]="14"></lucide-icon>
+            {{ 'ruleTraining.newSeries' | translate }}
+          </button>
+          <a class="btn-secondary" [routerLink]="['/campaigns', campaignId]">{{ 'ruleTraining.back' | translate }}</a>
+        </div>
+      </section>
+    }
+  }
+</div>

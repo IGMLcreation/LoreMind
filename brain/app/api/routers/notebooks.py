@@ -97,6 +97,7 @@ async def chat_notebook_stream(
                     yield sse_event(ev_type, ev)
             yield sse_event("done", {})
         except (LLMProviderError, EmbeddingError) as exc:
+            logger.warning("Atelier : erreur du fournisseur IA : %s", exc)
             yield sse_event("error", {"message": str(exc)})
         except Exception as exc:  # noqa: BLE001 — filet : pas de coupure brutale du flux.
             logger.exception("Chat notebook : erreur inattendue.")
@@ -125,6 +126,7 @@ async def chat_notebook_deep_stream(
                 ev_type = ev.pop("type")
                 yield sse_event(ev_type, ev)
         except (LLMProviderError, EmbeddingError) as exc:
+            logger.warning("Atelier : erreur du fournisseur IA : %s", exc)
             yield sse_event("error", {"message": str(exc)})
         except Exception as exc:  # noqa: BLE001 — filet : pas de coupure brutale.
             logger.exception("Analyse approfondie : erreur inattendue.")

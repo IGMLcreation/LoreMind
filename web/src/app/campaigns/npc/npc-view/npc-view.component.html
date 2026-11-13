@@ -19,6 +19,8 @@
 
   <app-persona-view [persona]="npc" [templateFields]="templateFields"></app-persona-view>
 
+  <app-sheet-spells mode="view" sheet="npc" [campaignId]="campaignId" [ownerId]="npcId"></app-sheet-spells>
+
   @if (npc?.story; as story) {
     <section class="nv-story">
       <h2 class="nv-story-title">

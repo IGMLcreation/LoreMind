@@ -1,19 +1,19 @@
 {
   "playthroughFlagsManager": {
-    "empty": "No fact referenced. Add a \"When a fact is true\" condition on at least one quest for it to appear here.",
+    "empty": "No fact referenced. Add a \"When a fact is true\" condition on at least one adventure or quest for it to appear here.",
     "true": "true",
     "false": "false"
   },
   "prerequisiteEditor": {
-    "empty": "No condition — the quest is immediately available.",
-    "questCompletedLabel": "Quest completed:",
-    "noOtherQuest": "(no other quest)",
+    "empty": "No condition — immediately available.",
+    "questCompletedLabel": "Adventure or quest completed:",
+    "noOtherQuest": "(no other)",
     "sessionReachedLabel": "From session:",
     "flagSetLabel": "When the fact is true:",
     "flagNamePlaceholder": "fact_name",
     "removePrerequisite": "Remove this prerequisite",
     "addCondition": "Add a condition",
-    "menuAfterQuest": "After another quest",
+    "menuAfterQuest": "After another adventure or quest",
     "menuFromSession": "From a session",
     "menuWhenFlag": "When a fact is true"
   },

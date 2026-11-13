@@ -107,6 +107,7 @@ async def import_rules_stream(
         except PdfExtractionError as exc:
             yield sse_event("error", {"message": str(exc)})
         except LLMProviderError as exc:
+            logger.warning("Import : erreur du fournisseur IA : %s", exc)
             yield sse_event("error", {"message": str(exc)})
         except Exception as exc:  # noqa: BLE001 — filet : une erreur inattendue ne doit
             # PAS casser le flux SSE brutalement (sinon le Core n'a qu'un message générique
@@ -143,6 +144,7 @@ async def import_campaign_stream(
         except PdfExtractionError as exc:
             yield sse_event("error", {"message": str(exc)})
         except LLMProviderError as exc:
+            logger.warning("Import : erreur du fournisseur IA : %s", exc)
             yield sse_event("error", {"message": str(exc)})
         except Exception as exc:  # noqa: BLE001 — voir import règles : on ne laisse pas
             # une erreur inattendue casser le flux sans détail.
@@ -189,6 +191,7 @@ async def adapt_campaign_stream(
         except PdfExtractionError as exc:
             yield sse_event("error", {"message": str(exc)})
         except LLMProviderError as exc:
+            logger.warning("Import : erreur du fournisseur IA : %s", exc)
             yield sse_event("error", {"message": str(exc)})
 
     return StreamingResponse(event_stream(), media_type="text/event-stream")

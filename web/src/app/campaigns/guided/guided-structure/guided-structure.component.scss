@@ -1,0 +1,249 @@
+// Même rythme qu'une .view-section (styles/_view.scss) : le panneau vit dans une fiche.
+:host { display: block; }
+
+.structure {
+  padding: 1.25rem 0;
+  border-top: 1px solid #1e1e3a;
+}
+
+.structure-title {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin: 0 0 0.4rem;
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: #fbbf24;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+
+.structure-count {
+  margin-left: auto;
+  color: #9ca3af;
+  font-weight: 500;
+  text-transform: none;
+  letter-spacing: 0;
+  font-size: 0.78rem;
+}
+
+.structure-tagline {
+  margin: 0 0 0.9rem;
+  color: #9ca3af;
+  font-size: 0.86rem;
+  line-height: 1.5;
+}
+
+.role-list {
+  list-style: none;
+  counter-reset: role;
+  padding: 0;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.role {
+  counter-increment: role;
+  position: relative;
+  padding: 0.7rem 0.9rem 0.7rem 2.6rem;
+  background: #111827;
+  border: 1px solid #1f2937;
+  border-radius: 10px;
+
+  &::before {
+    content: counter(role);
+    position: absolute;
+    left: 0.8rem;
+    top: 0.7rem;
+    width: 1.3rem;
+    height: 1.3rem;
+    display: grid;
+    place-items: center;
+    border-radius: 50%;
+    background: #1f2937;
+    color: #d1d5db;
+    font-size: 0.72rem;
+    font-weight: 600;
+  }
+}
+
+.role--missing {
+  border-style: dashed;
+  border-color: #92400e;
+
+  &::before { background: rgba(251, 191, 36, 0.15); color: #fbbf24; }
+}
+
+.role-head {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.75rem;
+}
+
+.role-title {
+  color: #f3f4f6;
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+
+.role-scene {
+  color: #a5b4fc;
+  font-size: 0.88rem;
+  text-decoration: none;
+
+  &:hover { color: #c7d2fe; text-decoration: underline; }
+  &:focus-visible { outline: 2px solid #6c63ff; outline-offset: 2px; border-radius: 4px; }
+}
+
+.role-missing {
+  color: #fbbf24;
+  font-size: 0.8rem;
+  font-style: italic;
+}
+
+.role-why {
+  margin: 0.3rem 0 0;
+  color: #9ca3af;
+  font-size: 0.82rem;
+  line-height: 1.5;
+}
+
+.role-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin-top: 0.6rem;
+}
+
+.role-pick {
+  max-width: 100%;
+  padding: 0.35rem 0.6rem;
+  background: #0b1220;
+  color: #d1d5db;
+  border: 1px solid #374151;
+  border-radius: 6px;
+  font-size: 0.8rem;
+}
+
+.small-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.38rem 0.75rem;
+  background: #1f2937;
+  color: #e5e7eb;
+  border: 1px solid #374151;
+  border-radius: 6px;
+  font-size: 0.8rem;
+  cursor: pointer;
+  white-space: nowrap;
+
+  &:hover:not(:disabled) { background: #374151; }
+  &:disabled { opacity: 0.45; cursor: not-allowed; }
+  &:focus-visible { outline: 2px solid #6c63ff; outline-offset: 2px; }
+}
+
+.link-button {
+  padding: 0;
+  background: none;
+  border: none;
+  color: #9ca3af;
+  font-size: 0.78rem;
+  text-decoration: underline;
+  cursor: pointer;
+
+  &:hover:not(:disabled) { color: #e5e7eb; }
+  &:disabled { opacity: 0.45; cursor: not-allowed; }
+  &:focus-visible { outline: 2px solid #6c63ff; outline-offset: 2px; border-radius: 4px; }
+}
+
+.structure-foot {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+  margin-top: 0.8rem;
+  color: #6b7280;
+  font-size: 0.78rem;
+
+  .link-button { margin-left: auto; }
+}
+
+.structure-error {
+  margin: 0.6rem 0 0;
+  color: #fca5a5;
+  font-size: 0.82rem;
+}
+
+// --- Chapitre sans méthode ---
+
+.offer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem 1rem;
+
+  p { margin: 0; color: #6b7280; font-size: 0.86rem; font-style: italic; }
+}
+
+.method-list {
+  list-style: none;
+  padding: 0;
+  margin: 0 0 0.8rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.method {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  padding: 0.7rem 0.9rem;
+  background: #111827;
+  border: 1px solid #1f2937;
+  border-radius: 10px;
+
+  @media (max-width: 600px) {
+    flex-direction: column;
+    align-items: stretch;
+  }
+}
+
+.method--suggested { border-color: #92400e; }
+
+.method-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+}
+
+.method-name {
+  color: #f3f4f6;
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+
+.method-badge {
+  margin-left: 0.5rem;
+  padding: 0.05rem 0.45rem;
+  border-radius: 999px;
+  background: rgba(251, 191, 36, 0.15);
+  color: #fbbf24;
+  font-size: 0.7rem;
+  font-weight: 600;
+}
+
+.method-tagline {
+  color: #9ca3af;
+  font-size: 0.82rem;
+  line-height: 1.45;
+}

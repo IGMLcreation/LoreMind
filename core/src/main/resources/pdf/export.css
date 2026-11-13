@@ -137,7 +137,8 @@ a.pref:after { content: "(p. " target-counter(attr(href), page) ")"; font-family
   font-size: 7.5pt; color: #8a7bc8; }
 /* --- Annexes --- */
 .annex-intro { color: #555; font-size: 9pt; }
-.annex-table td { vertical-align: top; }
+.annex-table td { vertical-align: top; word-wrap: normal; }
+.annex-table th { white-space: nowrap; }
 .annex-table .page-col { width: 1.6cm; text-align: right; }
 ul.annex-list { margin: 0; padding-left: .45cm; }
 ul.annex-list li { margin: 0 0 .04cm; }

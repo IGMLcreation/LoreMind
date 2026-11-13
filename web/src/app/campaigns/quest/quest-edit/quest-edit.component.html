@@ -2,8 +2,9 @@
 
   <div class="page-header">
     <div>
-      <h1>{{ quest?.name || (isCreate ? ('questEdit.newTitle' | translate) : ('questEdit.fallbackTitle' | translate)) }}</h1>
-      <p class="subtitle">{{ 'questEdit.subtitle' | translate }}</p>
+      <!-- Rattachée à un arc à ordre libre : c'est une aventure de cet arc. Sinon, une quête annexe. -->
+      <h1>{{ quest?.name || ((isCreate ? 'questEdit.newTitle' : 'questEdit.fallbackTitle') + (isAttached ? 'Adventure' : '') | translate) }}</h1>
+      <p class="subtitle">{{ (isAttached ? 'questEdit.subtitleAdventure' : 'questEdit.subtitle') | translate }}</p>
     </div>
     <div class="header-actions">
       <button type="button" class="btn-secondary" (click)="cancel()">{{ 'common.cancel' | translate }}</button>
@@ -22,6 +23,9 @@
   <form [formGroup]="form" (ngSubmit)="submit()" class="edit-form">
 
     <p class="optional-hint">{{ 'questEdit.optionalHint' | translate }}</p>
+
+    <!-- ═══ NOYAU : toujours visible. Ce sont les champs que l'appli comprend (relecture,
+    méthodes guidées, bilan de préparation). ═══ -->
 
     <div class="field">
       <label for="quest-name">{{ 'questEdit.nameLabel' | translate }}</label>
@@ -42,58 +46,6 @@
         rows="4">
       </textarea>
     </div>
-
-    <div class="field">
-      <label>{{ 'questEdit.iconLabel' | translate }}</label>
-      <app-icon-picker [options]="campaignIconOptions" [(selected)]="selectedIcon"></app-icon-picker>
-    </div>
-
-    <!-- Illustrations (galerie editable, rendu editorial) -->
-    <app-expandable-section [title]="'questEdit.illustrationsLabel' | translate" icon="🖼️" [filled]="illustrationsFilled">
-      <app-image-gallery
-        [imageIds]="illustrationImageIds"
-        [editable]="true"
-        [layout]="'EDITORIAL'"
-        (imageIdsChange)="illustrationImageIds = $event">
-      </app-image-gallery>
-      <small class="field-hint">{{ 'questEdit.illustrationsHint' | translate }}</small>
-    </app-expandable-section>
-
-    <!-- Cœur de la quête : conditions de déblocage -->
-    <app-expandable-section [title]="'questEdit.unlockSectionTitle' | translate" icon="🔓" [initiallyOpen]="true" [filled]="prereqFilled">
-      <small class="field-hint">{{ 'questEdit.unlockHint' | translate }}</small>
-      <app-prerequisite-editor
-        [prerequisites]="prerequisites"
-        [availableQuests]="availableQuests"
-        [availableFlags]="availableFlagNames"
-        (prerequisitesChange)="onPrerequisitesChange($event)">
-      </app-prerequisite-editor>
-    </app-expandable-section>
-
-    <!-- Nœuds narratifs traversés — quêtes TRANSVERSES uniquement : une quête d'arc HUB
-    a son conteneur de scènes automatique, inutile d'exposer cette plomberie. -->
-    @if (!isAttached) {
-      <app-expandable-section [title]="'questEdit.nodesSectionTitle' | translate" icon="📍" [filled]="nodesFilled">
-        <small class="field-hint">{{ 'questEdit.nodesHint' | translate }}</small>
-        <app-node-picker
-          [nodes]="nodes"
-          [chapters]="chapters"
-          [scenes]="scenes"
-          (nodesChange)="nodes = $event">
-        </app-node-picker>
-      </app-expandable-section>
-    }
-
-    <!-- Notes du MJ (privé) -->
-    <app-expandable-section [title]="'questEdit.gmNotesSectionTitle' | translate" icon="🔒" variant="private" [filled]="gmNotesFilled">
-      <div class="field">
-        <textarea
-          formControlName="gmNotes"
-          [placeholder]="'questEdit.gmNotesPlaceholder' | translate"
-          rows="5">
-        </textarea>
-      </div>
-    </app-expandable-section>
 
     <!-- Objectifs et enjeux -->
     <app-expandable-section [title]="'questEdit.objectivesSectionTitle' | translate" icon="🎯" [filled]="objectivesFilled">
@@ -117,9 +69,65 @@
       </div>
     </app-expandable-section>
 
+    <!-- Cœur de la quête : conditions de déblocage -->
+    <app-expandable-section [title]="'questEdit.unlockSectionTitle' | translate" icon="🔓" [initiallyOpen]="true" [filled]="prereqFilled">
+      <small class="field-hint">{{ 'questEdit.unlockHint' | translate }}</small>
+      <app-prerequisite-editor
+        [prerequisites]="prerequisites"
+        [availableQuests]="availableQuests"
+        [availableFlags]="availableFlagNames"
+        (prerequisitesChange)="onPrerequisitesChange($event)">
+      </app-prerequisite-editor>
+    </app-expandable-section>
+
+    <!-- ═══ RUBRIQUES : optionnelles. Affichées si elles ont déjà du contenu ou si l'auteur
+    les a demandées (voir campaigns/entity-blocks.ts). ═══ -->
+
+    <!-- Nœuds narratifs traversés — quêtes TRANSVERSES uniquement : une quête d'arc HUB
+    a son conteneur de scènes automatique, inutile d'exposer cette plomberie. -->
+    @if (!isAttached && shows('nodes')) {
+      <app-expandable-section [title]="'questEdit.nodesSectionTitle' | translate" icon="📍" [initiallyOpen]="blocks.isAdded('nodes')" [filled]="nodesFilled">
+        <small class="field-hint">{{ 'questEdit.nodesHint' | translate }}</small>
+        <app-node-picker
+          [nodes]="nodes"
+          [chapters]="chapters"
+          [scenes]="scenes"
+          (nodesChange)="nodes = $event">
+        </app-node-picker>
+      </app-expandable-section>
+    }
+
+    @if (shows('gmNotes')) {
+      <!-- Notes du MJ (privé) -->
+      <app-expandable-section [title]="'questEdit.gmNotesSectionTitle' | translate" icon="🔒" variant="private" [initiallyOpen]="blocks.isAdded('gmNotes')" [filled]="gmNotesFilled">
+        <div class="field">
+          <textarea
+            formControlName="gmNotes"
+            [placeholder]="'questEdit.gmNotesPlaceholder' | translate"
+            rows="5">
+          </textarea>
+        </div>
+      </app-expandable-section>
+    }
+
+    @if (shows('illustrations')) {
+      <!-- Illustrations (galerie editable, rendu editorial) -->
+      <app-expandable-section [title]="'questEdit.illustrationsLabel' | translate" icon="🖼️" [initiallyOpen]="blocks.isAdded('illustrations')" [filled]="illustrationsFilled">
+        <app-image-gallery
+          [imageIds]="illustrationImageIds"
+          [editable]="true"
+          [layout]="'EDITORIAL'"
+          (imageIdsChange)="illustrationImageIds = $event"
+          [placements]="illustrationPlacements"
+          (placementsChange)="illustrationPlacements = $event">
+        </app-image-gallery>
+        <small class="field-hint">{{ 'questEdit.illustrationsHint' | translate }}</small>
+      </app-expandable-section>
+    }
+
     <!-- Pages Lore associées (cross-context) -->
-    @if (loreId) {
-      <app-expandable-section [title]="'questEdit.relatedPagesLabel' | translate" icon="🔗" [filled]="loreFilled">
+    @if (loreId && shows('lore')) {
+      <app-expandable-section [title]="'questEdit.relatedPagesLabel' | translate" icon="🔗" [initiallyOpen]="blocks.isAdded('lore')" [filled]="loreFilled">
         <app-lore-link-picker
           [value]="relatedPageIds"
           [availablePages]="availablePages"
@@ -130,12 +138,21 @@
       </app-expandable-section>
     }
 
+    @if (shows('icon')) {
+      <div class="field">
+        <label>{{ 'questEdit.iconLabel' | translate }}</label>
+        <app-icon-picker [options]="campaignIconOptions" [(selected)]="selectedIcon"></app-icon-picker>
+      </div>
+    }
+
+    <!-- Rubriques encore disponibles : on n'ajoute que ce dont la fiche a besoin. -->
+    <app-block-adder [choices]="addableBlocks" (add)="addBlock($event)"></app-block-adder>
+
     @if (!loreId) {
       <div class="field">
         <small class="field-hint">{{ 'questEdit.noLoreHint' | translate }}</small>
       </div>
     }
-
   </form>
 
 </div>

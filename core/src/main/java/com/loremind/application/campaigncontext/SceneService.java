@@ -5,6 +5,7 @@ import com.loremind.domain.campaigncontext.structure.Scene;
 import com.loremind.domain.campaigncontext.generation.SceneDraft;
 import com.loremind.domain.shared.ReorderSupport;
 import com.loremind.domain.campaigncontext.structure.SceneBranch;
+import com.loremind.domain.campaigncontext.structure.SceneType;
 import com.loremind.domain.campaigncontext.ports.SceneRepository;
 import org.springframework.beans.BeanUtils;
 import org.springframework.stereotype.Service;
@@ -80,11 +81,59 @@ public class SceneService {
         }
 
         Scene scene = existingScene.get();
-        BeanUtils.copyProperties(updated, scene, "id");
+        // guidedRole : jamais porté par le formulaire d'édition, il ne doit pas être effacé.
+        BeanUtils.copyProperties(updated, scene, "id", "guidedRole");
 
         // Validation métier : le graphe narratif doit rester cohérent.
         validateBranches(scene);
 
+        return sceneRepository.save(scene);
+    }
+
+    /**
+     * Crée, à la fin du chapitre, la scène qui tient un rôle de sa méthode guidée (rôle
+     * resté sans scène, ou méthode appliquée après coup à un chapitre existant).
+     * Transactionnel.
+     *
+     * @throws IllegalArgumentException nom vide ou identifiant de rôle invalide
+     */
+    @Transactional
+    public Scene createGuidedScene(String chapterId, String name, SceneType type, String role) {
+        if (name == null || name.isBlank()) {
+            throw new IllegalArgumentException("La scène doit avoir un nom.");
+        }
+        int order = sceneRepository.findByChapterId(chapterId).stream()
+                .mapToInt(Scene::getOrder).max().orElse(-1) + 1;
+        Scene created = sceneRepository.save(Scene.builder()
+                .name(name.trim())
+                .type(type != null ? type : SceneType.GENERIC)
+                .chapterId(chapterId)
+                .order(order)
+                .build());
+        return setGuidedRole(created.getId(), role);
+    }
+
+    /**
+     * Donne à la scène un rôle dans la méthode guidée de son chapitre, ou le retire
+     * ({@code null} / vide). Un rôle est tenu par une seule scène : la scène du même chapitre
+     * qui le tenait le perd. Transactionnel.
+     *
+     * @throws IllegalArgumentException scène inconnue ou identifiant de rôle invalide
+     */
+    @Transactional
+    public Scene setGuidedRole(String id, String role) {
+        Scene scene = sceneRepository.findById(id)
+                .orElseThrow(() -> new IllegalArgumentException("Scene non trouvée avec l'ID: " + id));
+        String next = GuidedKeys.normalize(role);
+        if (next != null) {
+            for (Scene other : sceneRepository.findByChapterId(scene.getChapterId())) {
+                if (!id.equals(other.getId()) && next.equals(other.getGuidedRole())) {
+                    other.setGuidedRole(null);
+                    sceneRepository.save(other);
+                }
+            }
+        }
+        scene.setGuidedRole(next);
         return sceneRepository.save(scene);
     }
 
@@ -200,6 +249,7 @@ public class SceneService {
                     if (chapterId != null && !chapterId.isBlank() && !chapterId.equals(scene.getChapterId())) {
                         scene.setChapterId(chapterId);
                         scene.setBranches(new ArrayList<>());
+                        scene.setGuidedRole(null); // le rôle appartenait à la méthode de l'ancien chapitre
                     }
                     scene.setOrder(i);
                 },

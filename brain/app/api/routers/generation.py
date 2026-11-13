@@ -13,6 +13,7 @@ from app.application.prompts import guided_answers as guided_answers_prompts
 from app.application.prompts import narrative_fields as narrative_fields_prompts
 from app.application.prompts import scene_drafts as scene_drafts_prompts
 from app.application.prompts import session_recap as session_recap_prompts
+from app.application.prompts import sheet_template as sheet_template_prompts
 from app.core.config import Settings, get_settings
 from app.core.language import get_user_language
 from app.domain.models import PageGenerationContext
@@ -369,4 +370,106 @@ def _clean_guided_answers(raw: object, by_key: dict[str, GuidedFieldDTO]) -> dic
         if field.options and text not in {o.value for o in field.options}:
             continue
         out[field.key] = text
+    return out
+
+
+# --- Modèle de fiche proposé à partir des règles (PJ, PNJ, ennemi) --------------------------
+
+# Schéma de la sortie : passé tel quel aux modèles locaux (sortie structurée), traduit en
+# mode JSON par les fournisseurs cloud.
+_SHEET_TEMPLATE_SCHEMA: dict = {
+    "type": "object",
+    "properties": {
+        "fields": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "properties": {
+                    "name": {"type": "string"},
+                    "type": {"type": "string", "enum": list(sheet_template_prompts.ALLOWED_TYPES)},
+                    "labels": {"type": "array", "items": {"type": "string"}},
+                    "source": {"type": "string"},
+                },
+                "required": ["name", "type"],
+            },
+        },
+    },
+    "required": ["fields"],
+}
+
+
+class SheetTemplateRequestDTO(BaseModel):
+    """Sections de règles utiles (choisies et bornées par le Core) + champs déjà en place."""
+
+    sheet: Literal["character", "npc", "enemy"] = "character"
+    system_name: str = Field(default="")
+    sections: dict[str, str] = Field(default_factory=dict)
+    existing_fields: list[str] = Field(default_factory=list)
+
+
+class SheetFieldDTO(BaseModel):
+    """Un champ proposé. `type` est relayé tel quel : le Core écarte les types inconnus."""
+
+    name: str
+    type: str
+    labels: list[str] = Field(default_factory=list)
+    source: str = Field(default="")
+
+
+class SheetTemplateResponseDTO(BaseModel):
+    fields: list[SheetFieldDTO]
+
+
+@router.post("/generate/sheet-template", response_model=SheetTemplateResponseDTO)
+async def generate_sheet_template(
+    body: SheetTemplateRequestDTO,
+    llm: Annotated[LLMProvider, Depends(get_llm_provider)],
+    language: Annotated[str, Depends(get_user_language)],
+) -> SheetTemplateResponseDTO:
+    """Propose les champs d'une fiche (PJ, PNJ, ennemi) à partir des règles du système.
+
+    Rien n'est enregistré : le MJ coche les champs à ajouter à son modèle. Une liste vide
+    signifie que les règles fournies ne décrivent pas cette fiche.
+    """
+    sections = {t: c for t, c in body.sections.items() if t.strip() and c.strip()}
+    if not sections:
+        raise HTTPException(status_code=422, detail="Aucune règle fournie pour proposer une fiche.")
+    prompt = sheet_template_prompts.sheet_template_prompt(
+        body.sheet, body.system_name, sections, body.existing_fields, language)
+    try:
+        # Température basse : relevé fidèle de ce que disent les règles, pas de création.
+        raw = await generate_with_retry(
+            llm, prompt, output_format=_SHEET_TEMPLATE_SCHEMA, temperature=0.2)
+    except LLMProviderError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+
+    parsed, _ = load_json_object(raw)
+    if not isinstance(parsed, dict):
+        raise HTTPException(status_code=502, detail="Le modèle n'a pas renvoyé de fiche exploitable.")
+    return SheetTemplateResponseDTO(fields=_clean_sheet_fields(parsed.get("fields")))
+
+
+def _clean_sheet_fields(raw: object) -> list[SheetFieldDTO]:
+    """Garde les entrées bien formées (nom et type en texte) ; lignes et source nettoyées.
+
+    Le tri métier (doublons, types inconnus, listes sans lignes, plafond) est fait par le Core.
+    """
+    out: list[SheetFieldDTO] = []
+    if not isinstance(raw, list):
+        return out
+    for entry in raw:
+        if not isinstance(entry, dict):
+            continue
+        name, kind = entry.get("name"), entry.get("type")
+        if not isinstance(name, str) or not name.strip() or not isinstance(kind, str):
+            continue
+        labels = entry.get("labels")
+        source = entry.get("source")
+        out.append(SheetFieldDTO(
+            name=name.strip(),
+            type=kind.strip().upper(),
+            labels=[str(l).strip() for l in labels if isinstance(l, (str, int, float)) and str(l).strip()]
+            if isinstance(labels, list) else [],
+            source=source.strip() if isinstance(source, str) else "",
+        ))
     return out

@@ -51,8 +51,17 @@ public record ContentExport(
         // --- Horloges de progression (Clocks, état de Partie). Absent des anciens bundles -> nullSafe. ---
         List<ClockDto> clocks,
         // --- Fronts (menaces regroupant des horloges). Absent des anciens bundles -> nullSafe. ---
-        List<FrontDto> fronts
+        List<FrontDto> fronts,
+        // --- Sorts connus des fiches (PJ, PNJ, ennemis). Absent des anciens bundles -> nullSafe. ---
+        List<SheetSpellDto> sheetSpells
 ) {
+
+    /**
+     * Un sort connu d'une fiche. {@code ownerType} : {@code character}, {@code npc} ou
+     * {@code enemy} ; {@code ownerId} et {@code spellId} sont remappés à l'import.
+     */
+    public record SheetSpellDto(String ownerType, Long ownerId, Long spellId, int order) {}
+
 
     /**
      * Metadonnees de l'export. {@code exportedAt} est passe en parametre depuis
@@ -79,7 +88,22 @@ public record ContentExport(
             String author,
             boolean isPublic,
             /** Version anglaise des règles ; absente des bundles antérieurs (null). */
-            String rulesMarkdownEn
+            String rulesMarkdownEn,
+            /** Modèle de sort ; absent des bundles antérieurs (null). */
+            List<TemplateField> spellTemplate,
+            /** Catalogue de sorts, dans l'ordre ; absent des bundles antérieurs (null). */
+            List<SpellDto> spells
+    ) {}
+
+    /** Un sort du catalogue d'un système (porté par {@link GameSystemDto}). */
+    public record SpellDto(
+            String name,
+            String level,
+            String school,
+            String description,
+            java.util.Map<String, String> values,
+            /** Identifiant d'origine, pour remapper les sorts connus des fiches ; absent des premiers bundles (null). */
+            Long id
     ) {}
 
     public record LoreDto(
@@ -152,7 +176,9 @@ public record ContentExport(
             List<String> illustrationImageIds,
             /** Histoire cachée et accroches ; absentes des bundles antérieurs (null). */
             String hiddenTruth,
-            String hooks
+            String hooks,
+            /** Placement des illustrations dans le livret PDF ; absent des bundles antérieurs (null). */
+            Map<String, String> illustrationPlacements
     ) {}
 
     public record ChapterDto(
@@ -171,7 +197,11 @@ public record ContentExport(
             String playerObjectives,
             String narrativeStakes,
             List<String> relatedPageIds,
-            List<String> illustrationImageIds
+            List<String> illustrationImageIds,
+            /** Méthode guidée suivie ; absente des bundles antérieurs (null). */
+            String guidedMethod,
+            /** Placement des illustrations dans le livret PDF ; absent des bundles antérieurs (null). */
+            Map<String, String> illustrationPlacements
     ) {}
 
     public record SceneDto(
@@ -205,7 +235,11 @@ public record ContentExport(
             Double graphY,
             /** Tactique des adversaires et utilité ; absentes des bundles antérieurs (null). */
             String tactics,
-            String purpose
+            String purpose,
+            /** Rôle dans la méthode guidée du chapitre ; absent des bundles antérieurs (null). */
+            String guidedRole,
+            /** Placement des illustrations dans le livret PDF ; absent des bundles antérieurs (null). */
+            Map<String, String> illustrationPlacements
     ) {}
 
     public record CharacterDto(
@@ -408,6 +442,8 @@ public record ContentExport(
             String playerObjectives,
             String narrativeStakes,
             List<String> relatedPageIds,
-            List<String> illustrationImageIds
+            List<String> illustrationImageIds,
+            /** Placement des illustrations dans le livret PDF ; absent des bundles antérieurs (null). */
+            Map<String, String> illustrationPlacements
     ) {}
 }

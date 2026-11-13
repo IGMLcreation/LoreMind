@@ -1,4 +1,5 @@
-import { Component, OnInit } from '@angular/core';
+import { Component, OnInit, ViewChild } from '@angular/core';
+import { map, of, switchMap } from 'rxjs';
 
 import { ActivatedRoute, Router } from '@angular/router';
 import { FormsModule } from '@angular/forms';
@@ -25,9 +26,11 @@ import { ConfirmDialogService } from '../../../shared/confirm-dialog/confirm-dia
  *  - Le picker d'images dedie portrait/header est hors scope MVP — pour l'instant
  *    saisie manuelle d'IDs d'images.
  */
+import { SheetSpellsComponent } from '../../sheet-spells/sheet-spells.component';
+
 @Component({
     selector: 'app-character-edit',
-    imports: [FormsModule, LucideAngularModule, TranslatePipe, AiChatDrawerComponent, DynamicFieldsFormComponent, SingleImagePickerComponent],
+    imports: [FormsModule, LucideAngularModule, TranslatePipe, AiChatDrawerComponent, DynamicFieldsFormComponent, SingleImagePickerComponent, SheetSpellsComponent],
     templateUrl: './character-edit.component.html',
     styleUrls: ['./character-edit.component.scss']
 })
@@ -62,6 +65,9 @@ export class CharacterEditComponent implements OnInit {
   keyValueValues: Record<string, Record<string, string>> = {};
   templateFields: TemplateField[] = [];
   private order = 0;
+
+  /** Sorts connus de la fiche : enregistrés après elle (cf. submit). */
+  @ViewChild(SheetSpellsComponent) private sheetSpells?: SheetSpellsComponent;
 
   constructor(
     private route: ActivatedRoute,
@@ -133,8 +139,19 @@ export class CharacterEditComponent implements OnInit {
     const req = this.characterId
       ? this.service.update(this.characterId, { ...payload, id: this.characterId, order: this.order })
       : this.service.create(payload);
-    req.subscribe({
-      next: (saved) => {
+    // Les sorts connus partent une fois la fiche enregistrée : elle a alors un identifiant.
+    req.pipe(
+      switchMap(saved => (this.sheetSpells?.save(saved.id) ?? of(true))
+        .pipe(map(spellsSaved => ({ saved, spellsSaved }))))
+    ).subscribe({
+      next: ({ saved, spellsSaved }) => {
+        if (!spellsSaved) {
+          // La fiche est enregistrée, pas ses sorts : on reste sur son édition pour réessayer.
+          if (isCreation && saved.id) {
+            this.router.navigate(['/campaigns', this.campaignId, 'playthroughs', this.playthroughId, 'characters', saved.id, 'edit']);
+          }
+          return;
+        }
         if (isCreation && saved.id) {
           this.router.navigate(['/campaigns', this.campaignId, 'playthroughs', this.playthroughId, 'characters', saved.id]);
         } else {

@@ -1,0 +1,133 @@
+<section class="proposal" [attr.aria-label]="'spellCatalog.proposal.title' | translate">
+  <h3>
+    <lucide-icon [img]="Sparkles" [size]="15"></lucide-icon>
+    {{ 'spellCatalog.proposal.title' | translate }}
+  </h3>
+
+  @if (rules.length === 0) {
+    <p class="proposal-hint">{{ 'spellCatalog.proposal.needsRules' | translate }}</p>
+  } @else {
+    @if (stage === 'choose') {
+      <p class="proposal-hint">{{ 'spellCatalog.proposal.intro' | translate }}</p>
+      @if (fields.length === 0) {
+        <p class="proposal-hint">{{ 'spellCatalog.proposal.noFields' | translate }}</p>
+      }
+      <ul class="proposal-sections">
+        @for (rule of rules; track rule.title) {
+          <li>
+            <label class="proposal-check">
+              <input type="checkbox" [checked]="isSectionSelected(rule.title)" (change)="toggleSection(rule.title)" />
+              <span>{{ rule.title }}</span>
+            </label>
+            <span class="proposal-size">{{ 'spellCatalog.proposal.sectionSize' | translate:{ count: rule.content.length } }}</span>
+          </li>
+        }
+      </ul>
+    }
+
+    @if (stage === 'reading' || stage === 'paused') {
+      <div class="proposal-progress" role="status">
+        @if (currentChunk; as chunk) {
+          <p class="proposal-phase">
+            {{ (stage === 'reading' ? 'spellCatalog.proposal.reading' : 'spellCatalog.proposal.paused')
+              | translate:{ n: index + 1, total: chunks.length, title: chunk.title } }}
+          </p>
+        }
+        <div class="proposal-bar">
+          <div class="proposal-bar-fill" [style.width.%]="chunks.length ? (index / chunks.length) * 100 : 0"></div>
+        </div>
+        @if (stage === 'reading') {
+          <p class="proposal-hint">{{ 'spellCatalog.proposal.readingHint' | translate }}</p>
+        }
+      </div>
+    }
+
+    @if (stage === 'paused') {
+      <p class="proposal-error" role="alert">
+        {{ 'spellCatalog.proposal.failed' | translate:{ reason: error } }}
+      </p>
+    }
+
+    @if (stage === 'done') {
+      <p class="proposal-hint" role="status">
+        {{ (complete ? 'spellCatalog.proposal.done' : 'spellCatalog.proposal.stopped')
+          | translate:{ n: index, total: chunks.length } }}
+      </p>
+    }
+
+    @if (stage !== 'choose') {
+      @if (found.length > 0) {
+        <p class="proposal-hint">{{ 'spellCatalog.proposal.foundIntro' | translate }}</p>
+        <ul class="proposal-found">
+          @for (item of found; track item.spell.name) {
+            <li>
+              <label class="proposal-item" [class.present]="isInCatalogue(item.spell.name)">
+                <input type="checkbox" [checked]="isSelected(item.spell.name)"
+                  [disabled]="isInCatalogue(item.spell.name)" (change)="toggle(item.spell.name)" />
+                <span class="proposal-main">
+                  @if (item.spell.level) {
+                    <span class="proposal-level">{{ item.spell.level }}</span>
+                  }
+                  <span class="proposal-name">{{ item.spell.name }}</span>
+                  @if (item.spell.school) {
+                    <span class="proposal-school">{{ item.spell.school }}</span>
+                  }
+                  @if (isInCatalogue(item.spell.name)) {
+                    <span class="proposal-present">{{ 'spellCatalog.proposal.already' | translate }}</span>
+                  } @else {
+                    <span class="proposal-source">{{ 'spellCatalog.proposal.source' | translate:{ section: item.source } }}</span>
+                  }
+                  <span class="proposal-excerpt">{{ summaryOf(item.spell) }}</span>
+                </span>
+              </label>
+            </li>
+          }
+        </ul>
+        <p class="proposal-hint">{{ 'spellCatalog.proposal.reviewHint' | translate }}</p>
+      } @else if (stage === 'done') {
+        <p class="proposal-hint">{{ 'spellCatalog.proposal.nothing' | translate }}</p>
+      }
+
+      @if (dropped > 0) {
+        <p class="proposal-hint">
+          {{ (dropped === 1 ? 'spellCatalog.proposal.droppedOne' : 'spellCatalog.proposal.droppedMany')
+            | translate:{ count: dropped } }}
+        </p>
+      }
+      @if (added) {
+        <p class="proposal-added" role="status">{{ 'spellCatalog.proposal.added' | translate:{ count: added } }}</p>
+      }
+    }
+  }
+
+  <div class="proposal-actions">
+    @if (stage === 'choose' && rules.length > 0) {
+      <button type="button" class="btn-primary" [disabled]="plannedChunks === 0" (click)="start()">
+        <lucide-icon [img]="Sparkles" [size]="14"></lucide-icon>
+        {{ 'spellCatalog.proposal.start' | translate }}
+      </button>
+      @if (plannedChunks > 0) {
+        <span class="proposal-hint">
+          {{ (plannedChunks === 1 ? 'spellCatalog.proposal.plannedOne' : 'spellCatalog.proposal.plannedMany')
+            | translate:{ count: plannedChunks } }}
+        </span>
+      } @else {
+        <span class="proposal-hint">{{ 'spellCatalog.proposal.needsSection' | translate }}</span>
+      }
+    }
+    @if (stage !== 'choose' && found.length > 0) {
+      <button type="button" class="btn-primary" [disabled]="selectedSpells.length === 0" (click)="addSelected()">
+        {{ 'spellCatalog.proposal.add' | translate:{ count: selectedSpells.length } }}
+      </button>
+    }
+    @if (stage === 'reading') {
+      <button type="button" class="btn-secondary" (click)="stop()">{{ 'spellCatalog.proposal.stop' | translate }}</button>
+    }
+    @if (stage === 'paused') {
+      <button type="button" class="btn-secondary" (click)="resume()">{{ 'spellCatalog.proposal.resume' | translate }}</button>
+    }
+    @if (stage !== 'reading') {
+      <button type="button" class="btn-secondary" (click)="close()">{{ 'spellCatalog.proposal.close' | translate }}</button>
+    }
+  </div>
+</section>

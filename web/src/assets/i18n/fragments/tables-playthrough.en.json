@@ -50,7 +50,7 @@
     "impactSessions": "{{n}} session(s)",
     "impactCharacters": "{{n}} PC(s)",
     "impactFlags": "{{n}} fact(s)",
-    "impactProgressions": "{{n}} quest progression(s)",
+    "impactProgressions": "{{n}} adventure or quest progression(s)",
     "deleteCascade": "This action will also delete: {{parts}}.",
     "irreversible": "This action is irreversible.",
     "deleteTitle": "Delete playthrough",
@@ -59,6 +59,6 @@
   "playthroughFlagsPage": {
     "title": "Facts — {{name}}",
     "pageTitle": "{{name}} — Facts",
-    "subtitle": "Boolean facts specific to this playthrough. Toggle them in play to unlock the quests that depend on them."
+    "subtitle": "Boolean facts specific to this playthrough. Toggle them in play to unlock the adventures and quests that depend on them."
   }
 }

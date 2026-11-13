@@ -1,0 +1,22 @@
+{
+  "sheetSpells": {
+    "title": "Known spells",
+    "hint": "Picked from the system's spell catalogue. They are saved with the sheet.",
+    "none": "No known spell yet.",
+    "addPlaceholder": "Search for a spell to add…",
+    "remove": "Remove “{{name}}”",
+    "more": "… and {{count}} more: type to search.",
+    "noMatch": "No spell in the catalogue matches.",
+    "allKnown": "Every spell in the catalogue is already known.",
+    "loadFailed": "The known spells could not be read. Saving will not change them: reload the page to get them back.",
+    "saveFailed": "The sheet is saved, but not its known spells: save again."
+  },
+  "spellList": {
+    "noDescription": "No description."
+  },
+  "sessionSpells": {
+    "tab": "Spells",
+    "empty": "This campaign's system has no spell in its catalogue.",
+    "editCatalogue": "Edit the spell catalogue"
+  }
+}

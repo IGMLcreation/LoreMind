@@ -78,7 +78,32 @@ public class ChapterService {
         }
 
         Chapter chapter = existingChapter.get();
-        BeanUtils.copyProperties(updated, chapter, "id");
+        // guidedMethod : jamais porté par le formulaire d'édition, il ne doit pas être effacé.
+        BeanUtils.copyProperties(updated, chapter, "id", "guidedMethod");
+        return chapterRepository.save(chapter);
+    }
+
+    /**
+     * Rattache le chapitre à une méthode guidée, ou l'en détache ({@code null} / vide).
+     * Changer ou retirer la méthode efface le rôle de ses scènes : un rôle n'a de sens que
+     * dans la méthode qui le définit. Transactionnel.
+     *
+     * @throws IllegalArgumentException chapitre inconnu ou identifiant de méthode invalide
+     */
+    @Transactional
+    public Chapter setGuidedMethod(String id, String method) {
+        Chapter chapter = chapterRepository.findById(id)
+                .orElseThrow(() -> new IllegalArgumentException("Chapter non trouvé avec l'ID: " + id));
+        String next = GuidedKeys.normalize(method);
+        if (!java.util.Objects.equals(next, chapter.getGuidedMethod())) {
+            for (var scene : sceneRepository.findByChapterId(id)) {
+                if (scene.getGuidedRole() != null) {
+                    scene.setGuidedRole(null);
+                    sceneRepository.save(scene);
+                }
+            }
+        }
+        chapter.setGuidedMethod(next);
         return chapterRepository.save(chapter);
     }
 

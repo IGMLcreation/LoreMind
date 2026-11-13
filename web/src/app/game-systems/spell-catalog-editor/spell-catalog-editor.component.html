@@ -1,0 +1,180 @@
+<h2 class="sections-title">{{ 'spellCatalog.title' | translate }}</h2>
+<p class="sections-hint">{{ 'spellCatalog.hint' | translate }}</p>
+
+<div class="spell-views" role="tablist" [attr.aria-label]="'spellCatalog.viewsLabel' | translate">
+  @for (v of views; track v) {
+    <button type="button" role="tab" class="spell-view" [class.active]="view === v"
+      [attr.aria-selected]="view === v" (click)="selectView(v)">
+      {{ ('spellCatalog.views.' + v) | translate }}
+    </button>
+  }
+</div>
+
+@if (view === 'catalog') {
+  <div class="spell-toolbar">
+    <div class="spell-search">
+      <lucide-icon [img]="Search" [size]="14"></lucide-icon>
+      <input type="search" [(ngModel)]="filter.text" name="spell-filter-text"
+        [placeholder]="'spellCatalog.searchPlaceholder' | translate"
+        [attr.aria-label]="'spellCatalog.searchPlaceholder' | translate" />
+    </div>
+    @if (levels.length > 1) {
+      <select [(ngModel)]="filter.level" name="spell-filter-level" [attr.aria-label]="'spellCatalog.levelLabel' | translate">
+        <option value="">{{ 'spellCatalog.allLevels' | translate }}</option>
+        @for (level of levels; track level) {
+          <option [value]="level">{{ level }}</option>
+        }
+      </select>
+    }
+    @if (schools.length > 1) {
+      <select [(ngModel)]="filter.school" name="spell-filter-school" [attr.aria-label]="'spellCatalog.schoolLabel' | translate">
+        <option value="">{{ 'spellCatalog.allSchools' | translate }}</option>
+        @for (school of schools; track school) {
+          <option [value]="school">{{ school }}</option>
+        }
+      </select>
+    }
+    <span class="spell-toolbar-actions">
+      @if (!proposing) {
+        <button type="button" class="btn-propose-spells" (click)="proposing = true">
+          <lucide-icon [img]="Sparkles" [size]="14"></lucide-icon>
+          {{ 'spellCatalog.proposal.open' | translate }}
+        </button>
+      }
+      <button type="button" class="btn-add-spell" (click)="addSpell()">
+        <lucide-icon [img]="Plus" [size]="14"></lucide-icon>
+        {{ 'spellCatalog.add' | translate }}
+      </button>
+    </span>
+  </div>
+
+  <!-- Proposition de sorts tirée des règles par l'IA. Elle ne fait qu'AJOUTER : un sort déjà
+       au catalogue est grisé, et rien n'est enregistré avant l'enregistrement du système. -->
+  @if (proposing) {
+    <app-spell-proposal [rules]="rules" [systemName]="systemName" [fields]="fields" [catalogue]="spells"
+      (add)="onProposed($event)" (closed)="proposing = false">
+    </app-spell-proposal>
+  }
+
+  @if (spells.length > 0) {
+    <div class="spell-status">
+      <span role="status">
+        @if (filtering) {
+          {{ 'spellCatalog.countFiltered' | translate:{ shown: visibleSpells.length, total: spells.length } }}
+          <button type="button" class="link-button" (click)="clearFilter()">{{ 'spellCatalog.clearFilter' | translate }}</button>
+        } @else {
+          {{ (spells.length === 1 ? 'spellCatalog.countOne' : 'spellCatalog.countMany') | translate:{ count: spells.length } }}
+        }
+      </span>
+      @if (spells.length > 1) {
+        <span class="spell-status-actions">
+          <button type="button" class="link-button" (click)="sort()" [title]="'spellCatalog.sortTitle' | translate">
+            <lucide-icon [img]="ArrowDownNarrowWide" [size]="13"></lucide-icon>
+            {{ 'spellCatalog.sort' | translate }}
+          </button>
+          <button type="button" class="link-button" (click)="toggleAllCollapsed()">
+            {{ (allCollapsed ? 'spellCatalog.expandAll' : 'spellCatalog.collapseAll') | translate }}
+          </button>
+        </span>
+      }
+    </div>
+  }
+
+  <div class="spell-list">
+    @for (spell of visibleSpells; track spell; let i = $index) {
+      <article class="spell-card" [class.collapsed]="spell.collapsed">
+        <header class="spell-head">
+          <button type="button" class="spell-toggle" (click)="toggle(spell)" [attr.aria-expanded]="!spell.collapsed"
+            [attr.aria-label]="(spell.collapsed ? 'spellCatalog.open' : 'spellCatalog.close') | translate">
+            <lucide-icon [img]="spell.collapsed ? ChevronRight : ChevronDown" [size]="16"></lucide-icon>
+          </button>
+          @if (spell.collapsed) {
+            <!-- Carte repliée : le sort se lit d'un coup d'œil, un clic l'ouvre. -->
+            <button type="button" class="spell-summary" (click)="toggle(spell)">
+              @if (spell.level?.trim()) {
+                <span class="spell-level">{{ spell.level }}</span>
+              }
+              <span class="spell-title" [class.spell-title--empty]="!spell.name.trim()">
+                {{ spell.name.trim() || ('spellCatalog.unnamed' | translate) }}
+              </span>
+              @if (spell.school?.trim()) {
+                <span class="spell-school">{{ spell.school }}</span>
+              }
+              @if (summaryOf(spell); as text) {
+                <span class="spell-excerpt">{{ text }}</span>
+              }
+            </button>
+          } @else {
+            <input type="text" class="spell-name" maxlength="255" [(ngModel)]="spell.name" [name]="'spell-name-' + i"
+              [placeholder]="'spellCatalog.namePlaceholder' | translate"
+              [attr.aria-label]="'spellCatalog.nameLabel' | translate" />
+          }
+          <button type="button" class="spell-remove" (click)="removeSpell(spell)" [title]="'spellCatalog.remove' | translate">
+            <lucide-icon [img]="Trash2" [size]="14"></lucide-icon>
+          </button>
+        </header>
+
+        @if (!spell.collapsed) {
+          <div class="spell-body">
+            <div class="spell-grid">
+              <label class="spell-field">
+                <span>{{ 'spellCatalog.levelLabel' | translate }}</span>
+                <input type="text" maxlength="255" [(ngModel)]="spell.level" [name]="'spell-level-' + i"
+                  [placeholder]="'spellCatalog.levelPlaceholder' | translate" />
+              </label>
+              <label class="spell-field">
+                <span>{{ 'spellCatalog.schoolLabel' | translate }}</span>
+                <input type="text" maxlength="255" [(ngModel)]="spell.school" [name]="'spell-school-' + i"
+                  [placeholder]="'spellCatalog.schoolPlaceholder' | translate" />
+              </label>
+              @for (field of fields; track field.name) {
+                <label class="spell-field">
+                  <span>{{ field.name }}</span>
+                  <!-- Type lié et non écrit en dur : la valeur reste une chaîne, même pour un nombre. -->
+                  <input [type]="field.type === 'NUMBER' ? 'number' : 'text'" [(ngModel)]="spell.values[field.name]"
+                    [name]="'spell-' + i + '-' + field.name" />
+                </label>
+              }
+            </div>
+            <label class="spell-field spell-field--wide">
+              <span>{{ 'spellCatalog.descriptionLabel' | translate }}</span>
+              <textarea rows="4" [(ngModel)]="spell.description" [name]="'spell-description-' + i"
+                [placeholder]="'spellCatalog.descriptionPlaceholder' | translate"></textarea>
+            </label>
+            @if (fields.length === 0) {
+              <p class="spell-fields-hint">
+                {{ 'spellCatalog.noFieldsHint' | translate }}
+                <button type="button" class="link-button" (click)="selectView('fields')">
+                  {{ 'spellCatalog.views.fields' | translate }}
+                </button>
+              </p>
+            }
+          </div>
+        }
+      </article>
+    }
+
+    @if (spells.length === 0) {
+      <div class="spell-empty">
+        <lucide-icon [img]="WandSparkles" [size]="22"></lucide-icon>
+        <p>{{ 'spellCatalog.empty' | translate }}</p>
+      </div>
+    } @else if (visibleSpells.length === 0) {
+      <div class="spell-empty">
+        <p>{{ 'spellCatalog.noMatch' | translate }}</p>
+      </div>
+    }
+  </div>
+}
+
+@if (view === 'fields') {
+  <app-template-fields-editor
+    [label]="'spellCatalog.fieldsLabel' | translate"
+    [hint]="'spellCatalog.fieldsHint' | translate"
+    [fields]="template"
+    [suggestions]="fieldSuggestions"
+    [simpleOnly]="true"
+    (fieldsChange)="onTemplateChange($event)">
+  </app-template-fields-editor>
+  <p class="spell-fields-hint">{{ 'spellCatalog.fieldsRenameHint' | translate }}</p>
+}

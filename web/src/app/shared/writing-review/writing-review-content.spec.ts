@@ -1,7 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { remarkAction } from '../../campaigns/writing-remark-action.helper';
+import { remarkAction, remarkMethodHint } from '../../campaigns/writing-remark-action.helper';
+import { findGuidedMethod } from '../../campaigns/guided/guided-methods';
 import { WritingRemark } from '../../services/writing-review.model';
 
 /**
@@ -25,7 +26,7 @@ describe('writing review content', () => {
   const rules = emittedRules();
 
   it('finds the rules emitted by the core', () => {
-    expect(rules).toHaveLength(17);
+    expect(rules).toHaveLength(21);
   });
 
   for (const lang of ['fr', 'en'] as const) {
@@ -86,5 +87,64 @@ describe('remarkAction for NPCs and hooks', () => {
   it('opens the arc editor on the hooks section', () => {
     expect(remarkAction({ ...base, entityType: 'ARC', entityId: 'a1', ruleId: 'WRITE-017-SINGLE-HOOK' }, 'camp'))
       .toEqual({ link: ['/campaigns', 'camp', 'arcs', 'a1', 'edit'], queryParams: { focus: 'hooks' } });
+  });
+});
+
+describe('remarkAction for guided-method rules', () => {
+  const base: WritingRemark = {
+    entityType: 'SCENE', entityId: 's1', ruleId: 'WRITE-019-TRIAL-IS-COMBAT',
+    category: 'PACING', params: {}, arcId: 'a1', chapterId: 'c1'
+  };
+
+  it('opens the scene editor on the section the method rule is about', () => {
+    expect(remarkAction(base, 'camp').queryParams).toEqual({ focus: 'combat' });
+    expect(remarkAction({ ...base, ruleId: 'WRITE-020-CONCLUSION-FEW-CLUES' }, 'camp').queryParams)
+      .toEqual({ focus: 'branches' });
+  });
+
+  it('opens the chapter view, where the method structure is shown, for chapter-level rules', () => {
+    const chapter = { ...base, entityType: 'CHAPTER' as const, entityId: 'c1' };
+    for (const ruleId of ['WRITE-018-METHOD-INCOMPLETE', 'WRITE-021-PLAN-WITHOUT-SIGNS']) {
+      expect(remarkAction({ ...chapter, ruleId }, 'camp'))
+        .toEqual({ link: ['/campaigns', 'camp', 'arcs', 'a1', 'chapters', 'c1'] });
+    }
+  });
+});
+
+describe('remarkMethodHint', () => {
+  const base: WritingRemark = {
+    entityType: 'SCENE', entityId: 's1', ruleId: 'WRITE-003-SINGLE-CLUE',
+    category: 'AGENCY', params: {}, arcId: 'a1', chapterId: 'c1'
+  };
+
+  it('offers the investigation method on the chapter of a single-clue revelation', () => {
+    expect(remarkMethodHint(base, 'camp')).toEqual({
+      methodId: 'investigation',
+      action: { link: ['/campaigns', 'camp', 'arcs', 'a1', 'chapters', 'c1'], queryParams: { method: 'investigation' } }
+    });
+  });
+
+  it('opens the wizard when the remark is not about a chapter', () => {
+    const npc = { ...base, entityType: 'NPC' as const, ruleId: 'WRITE-016-NPC-NO-MOTIVATION', arcId: null, chapterId: null };
+    expect(remarkMethodHint(npc, 'camp')).toEqual({
+      methodId: 'villain-plan',
+      action: { link: ['/campaigns', 'camp', 'guided', 'villain-plan'] }
+    });
+  });
+
+  it('offers nothing on a chapter that already follows a method', () => {
+    expect(remarkMethodHint({ ...base, params: { guidedMethod: 'five-room' } }, 'camp')).toBeNull();
+  });
+
+  it('offers nothing for a rule no method answers', () => {
+    expect(remarkMethodHint({ ...base, ruleId: 'WRITE-006-LONG-NARRATION' }, 'camp')).toBeNull();
+  });
+
+  it('only points to methods that exist', () => {
+    for (const ruleId of ['WRITE-003-SINGLE-CLUE', 'WRITE-012-CHOKEPOINT', 'WRITE-014-NO-PROACTIVE',
+      'WRITE-015-SAME-SOURCE-CLUES', 'WRITE-016-NPC-NO-MOTIVATION']) {
+      const hint = remarkMethodHint({ ...base, ruleId }, 'camp');
+      expect(findGuidedMethod(hint?.methodId ?? null), ruleId).toBeDefined();
+    }
   });
 });

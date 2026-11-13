@@ -52,10 +52,11 @@ test.describe('Arc edit', () => {
     await page.getByLabel(/Thèmes principaux/i).fill(values.themes);
     await page.getByLabel(/Enjeux globaux/i).fill(values.stakes);
 
-    await page.locator('app-expandable-section', { hasText: 'Notes du MJ' }).click();
+    // Rubriques optionnelles : on les ajoute, elles s'affichent dépliées.
+    await page.locator('app-block-adder').getByRole('button', { name: /Notes du MJ/i }).click();
     await page.getByLabel(/Notes et planification du MJ/i).fill(values.gmNotes);
 
-    await page.locator('app-expandable-section', { hasText: 'Récompenses et dénouement' }).click();
+    await page.locator('app-block-adder').getByRole('button', { name: /Récompenses et dénouement/i }).click();
     await page.getByLabel(/Récompenses et progression/i).fill(values.rewards);
     await page.getByLabel(/Dénouement prévu/i).fill(values.resolution);
 

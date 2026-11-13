@@ -5,7 +5,7 @@ import { forkJoin, of } from 'rxjs';
 import { switchMap } from 'rxjs/operators';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { DataSyncService } from '../../../services/data-sync.service';
-import { LucideAngularModule, Pencil, Trash2, Plus } from 'lucide-angular';
+import { LucideAngularModule, Pencil, Trash2, Plus, Sparkles } from 'lucide-angular';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { resolveCampaignIcon } from '../../campaign-icons';
 import { CampaignService } from '../../../services/campaign.service';
@@ -39,6 +39,7 @@ export class ArcViewComponent implements OnInit {
   readonly Pencil = Pencil;
   readonly Trash2 = Trash2;
   readonly Plus = Plus;
+  readonly Sparkles = Sparkles;
   readonly resolveCampaignIcon = resolveCampaignIcon;
 
   campaignId = '';

@@ -8,6 +8,7 @@ import org.springframework.stereotype.Repository;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.HashMap;
 import java.util.Optional;
 
 /**
@@ -74,12 +75,16 @@ public class PostgresChapterRepository implements ChapterRepository {
                 .gmNotes(jpaEntity.getGmNotes())
                 .playerObjectives(jpaEntity.getPlayerObjectives())
                 .narrativeStakes(jpaEntity.getNarrativeStakes())
+                .guidedMethod(jpaEntity.getGuidedMethod())
                 .relatedPageIds(jpaEntity.getRelatedPageIds() != null
                         ? new ArrayList<>(jpaEntity.getRelatedPageIds())
                         : new ArrayList<>())
                 .illustrationImageIds(jpaEntity.getIllustrationImageIds() != null
                         ? new ArrayList<>(jpaEntity.getIllustrationImageIds())
                         : new ArrayList<>())
+                .illustrationPlacements(jpaEntity.getIllustrationPlacements() != null
+                        ? new HashMap<>(jpaEntity.getIllustrationPlacements())
+                        : new HashMap<>())
                 .createdAt(jpaEntity.getCreatedAt())
                 .updatedAt(jpaEntity.getUpdatedAt())
                 .build();
@@ -97,12 +102,16 @@ public class PostgresChapterRepository implements ChapterRepository {
                 .gmNotes(chapter.getGmNotes())
                 .playerObjectives(chapter.getPlayerObjectives())
                 .narrativeStakes(chapter.getNarrativeStakes())
+                .guidedMethod(chapter.getGuidedMethod())
                 .relatedPageIds(chapter.getRelatedPageIds() != null
                         ? new ArrayList<>(chapter.getRelatedPageIds())
                         : new ArrayList<>())
                 .illustrationImageIds(chapter.getIllustrationImageIds() != null
                         ? new ArrayList<>(chapter.getIllustrationImageIds())
                         : new ArrayList<>())
+                .illustrationPlacements(chapter.getIllustrationPlacements() != null
+                        ? new HashMap<>(chapter.getIllustrationPlacements())
+                        : new HashMap<>())
                 .createdAt(chapter.getCreatedAt())
                 .updatedAt(chapter.getUpdatedAt())
                 .build();

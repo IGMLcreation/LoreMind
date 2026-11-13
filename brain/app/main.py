@@ -9,7 +9,9 @@ import hmac
 import logging
 
 from fastapi import FastAPI, Request
+from fastapi.exception_handlers import http_exception_handler
 from fastapi.responses import JSONResponse
+from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app.api.routers import (
     chat,
@@ -18,7 +20,9 @@ from app.api.routers import (
     models,
     notebooks,
     settings as settings_router,
+    spells,
     tables,
+    training,
 )
 from app.core.config import get_settings
 from app.infrastructure.ollama_model_installer import ensure_ollama_embedding_model
@@ -26,7 +30,7 @@ from app.infrastructure.ollama_model_installer import ensure_ollama_embedding_mo
 app = FastAPI(
     title="LoreMind Brain",
     description="Backend IA pour la génération de contenu narratif.",
-    version="1.6.2",
+    version="1.7.0-beta",
 )
 
 logger = logging.getLogger(__name__)
@@ -61,6 +65,18 @@ async def require_internal_secret(request: Request, call_next):
     return await call_next(request)
 
 
+@app.exception_handler(StarletteHTTPException)
+async def log_server_errors(request: Request, exc: StarletteHTTPException):
+    """Journalise les erreurs 5xx avec leur détail (message du fournisseur IA…).
+
+    Sans cela le journal ne garde que « 502 Bad Gateway » : la cause réelle n'est
+    visible que dans la réponse, que le Core résume. La réponse est inchangée.
+    """
+    if exc.status_code >= 500:
+        logger.warning("%s %s -> HTTP %s : %s", request.method, request.url.path, exc.status_code, exc.detail)
+    return await http_exception_handler(request, exc)
+
+
 @app.get("/health")
 def health() -> dict[str, str]:
     """Sonde de santé — permet au Core Java de vérifier que le Brain répond."""
@@ -85,6 +101,8 @@ async def _auto_install_embedding_model() -> None:
 app.include_router(generation.router)
 app.include_router(chat.router)
 app.include_router(tables.router)
+app.include_router(training.router)
+app.include_router(spells.router)
 app.include_router(imports.router)
 app.include_router(notebooks.router)
 app.include_router(settings_router.router)

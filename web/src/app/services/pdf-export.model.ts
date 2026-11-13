@@ -4,6 +4,9 @@ export type PdfSection = 'NARRATIVE' | 'QUESTS' | 'NPCS' | 'ENEMIES' | 'TABLES' 
 /** Ordre canonique des parties dans le livret. */
 export const PDF_SECTIONS: PdfSection[] = ['NARRATIVE', 'QUESTS', 'NPCS', 'ENEMIES', 'TABLES', 'LORE', 'APPENDIX', 'MAPS'];
 
+/** Habillage du livret (miroir de PdfExportOptions.Theme). */
+export type PdfTheme = 'classic' | 'parchment';
+
 /**
  * Options de l'export PDF (modale) :
  * - edition   : 'gm' = livret MJ complet ; 'player' = version joueurs sans aucun secret.
@@ -11,6 +14,9 @@ export const PDF_SECTIONS: PdfSection[] = ['NARRATIVE', 'QUESTS', 'NPCS', 'ENEMI
  * - print     : sans aplats de couleur (économie d'encre).
  * - sections  : parties incluses.
  * - lore      : toutes les pages du lore, ou seulement celles liées au contenu de la campagne.
+ * - theme     : habillage — classique, ou parchemin (rendu « livre de jeu de rôle »).
+ * - shortNames : les renvois automatiques vers les fiches citées dans le texte reconnaissent
+ *                aussi le premier mot du nom d'un PNJ (« Maëlis » pour « Maëlis la Discrète »).
  */
 export interface PdfExportOptions {
   edition: 'gm' | 'player';
@@ -18,4 +24,6 @@ export interface PdfExportOptions {
   print: boolean;
   sections: PdfSection[];
   lore: 'ALL' | 'LINKED';
+  theme: PdfTheme;
+  shortNames: boolean;
 }

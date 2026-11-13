@@ -1,12 +1,12 @@
 import { Component, EventEmitter, Input, OnChanges, Output, SimpleChanges } from '@angular/core';
 import { LucideAngularModule, FileText, X, BookOpen } from 'lucide-angular';
 import { TranslatePipe } from '@ngx-translate/core';
-import { PDF_SECTIONS, PdfExportOptions, PdfSection } from '../../../services/pdf-export.model';
+import { PDF_SECTIONS, PdfExportOptions, PdfSection, PdfTheme } from '../../../services/pdf-export.model';
 import { editionPreset, toExportOptions, toggleSection } from './pdf-export-presets';
 
 /**
- * Modale des options de l'export PDF : version MJ ou joueurs, format de page, mode
- * impression, parties incluses et périmètre du lore. Passer en version joueurs
+ * Modale des options de l'export PDF : version MJ ou joueurs, habillage (classique ou
+ * parchemin), format de page, mode impression, parties incluses et périmètre du lore. Passer en version joueurs
  * pré-sélectionne ce qui convient à des joueurs (sans bestiaire, quêtes ni tables,
  * lore limité aux pages liées) ; tout reste modifiable. Le parent télécharge au confirm.
  */
@@ -37,6 +37,10 @@ export class PdfExportDialogComponent implements OnChanges {
   print = false;
   sections: ReadonlySet<PdfSection> = editionPreset('gm').sections;
   lore: 'ALL' | 'LINKED' = 'ALL';
+  /** Habillage : conservé d'une ouverture à l'autre, comme le format et le mode impression. */
+  theme: PdfTheme = 'classic';
+  /** Renvois automatiques : reconnaître aussi le premier mot du nom des PNJ (coché par défaut). */
+  shortNames = true;
 
   ngOnChanges(changes: SimpleChanges): void {
     // Réouverture : on repart du livret MJ complet (pas de parties fantômes d'un export précédent).
@@ -65,6 +69,7 @@ export class PdfExportDialogComponent implements OnChanges {
     if (this.exporting) return;
     const options = toExportOptions({
       edition: this.edition, format: this.format, print: this.print, sections: this.sections, lore: this.lore,
+      theme: this.theme, shortNames: this.shortNames,
     });
     if (options) this.confirmed.emit(options);
   }

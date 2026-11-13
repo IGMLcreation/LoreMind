@@ -3,6 +3,10 @@ package com.loremind.application.campaigncontext;
 import com.loremind.application.playcontext.ClockService;
 import com.loremind.domain.campaigncontext.ports.ArcRepository;
 import com.loremind.domain.campaigncontext.ports.ChapterRepository;
+import com.loremind.domain.campaigncontext.ports.QuestRepository;
+import com.loremind.domain.campaigncontext.quest.NodeType;
+import com.loremind.domain.campaigncontext.quest.Quest;
+import com.loremind.domain.campaigncontext.quest.QuestNodeRef;
 import com.loremind.domain.campaigncontext.ports.SceneRepository;
 import com.loremind.domain.campaigncontext.structure.Arc;
 import com.loremind.domain.campaigncontext.structure.ArcType;
@@ -52,6 +56,8 @@ class GuidedSkeletonServiceTest {
     @Mock private SceneService sceneService;
     @Mock private PlaythroughRepository playthroughRepository;
     @Mock private ClockService clockService;
+    @Mock private QuestService questService;
+    @Mock private QuestRepository questRepository;
 
     @InjectMocks private GuidedSkeletonService service;
 
@@ -271,5 +277,169 @@ class GuidedSkeletonServiceTest {
         GuidedSkeleton.Result result = service.create(CAMP, skeleton(null, "Arc", false));
         assertEquals(0, result.clocks());
         verify(clockService, never()).create(any(), any(), any(), org.mockito.ArgumentMatchers.anyInt(), any(), any(), any());
+    }
+
+    // --- Méthode et rôles mémorisés ---
+
+    @Test
+    void method_isKeptOnTheChapter_andEachSceneKeepsItsRole() {
+        when(arcRepository.findByCampaignId(CAMP)).thenReturn(List.of(
+                Arc.builder().id("a1").type(ArcType.LINEAR).order(0).build()));
+        GuidedSkeleton skeleton = new GuidedSkeleton("a1", null,
+                new GuidedSkeleton.ChapterSpec("La crypte oubliée", null, null, null),
+                List.of(new GuidedSkeleton.SceneSpec("Salle 1", null, SceneType.ENCOUNTER, null, null, null, null, "room1"),
+                        new GuidedSkeleton.SceneSpec("Salle 2", null, SceneType.LOCATION, null, null, null, null, "room2")),
+                false, null, null, null, "five-room");
+
+        service.create(CAMP, skeleton);
+
+        ArgumentCaptor<Chapter> chapter = ArgumentCaptor.forClass(Chapter.class);
+        verify(chapterService).createChapter(chapter.capture());
+        assertEquals("five-room", chapter.getValue().getGuidedMethod());
+        assertEquals(List.of("room1", "room2"), createdScenes.stream().map(Scene::getGuidedRole).toList());
+    }
+
+    @Test
+    void withoutMethod_noRoleIsKept() {
+        when(arcRepository.findByCampaignId(CAMP)).thenReturn(List.of(
+                Arc.builder().id("a1").type(ArcType.LINEAR).order(0).build()));
+        GuidedSkeleton skeleton = new GuidedSkeleton("a1", null,
+                new GuidedSkeleton.ChapterSpec("La crypte oubliée", null, null, null),
+                List.of(new GuidedSkeleton.SceneSpec("Salle 1", null, SceneType.ENCOUNTER, null, null, null, null, "room1")),
+                false, null, null, null, null);
+
+        service.create(CAMP, skeleton);
+
+        assertNull(createdScenes.get(0).getGuidedRole());
+    }
+
+    @Test
+    void malformedMethod_isRejected() {
+        when(arcRepository.findByCampaignId(CAMP)).thenReturn(List.of(
+                Arc.builder().id("a1").type(ArcType.LINEAR).order(0).build()));
+        GuidedSkeleton skeleton = new GuidedSkeleton("a1", null,
+                new GuidedSkeleton.ChapterSpec("La crypte oubliée", null, null, null),
+                List.of(room("Salle 1", SceneType.ENCOUNTER)),
+                false, null, null, null, "five room !");
+
+        assertThrows(IllegalArgumentException.class, () -> service.create(CAMP, skeleton));
+    }
+
+    // --- Chapitre vide d'une campagne « à plat » ---
+
+    private static GuidedSkeleton into(String arcId, String chapterId) {
+        return new GuidedSkeleton(arcId, null,
+                new GuidedSkeleton.ChapterSpec("La crypte oubliée", "Une accroche", null, "Le village sera maudit"),
+                List.of(room("Salle 1", SceneType.ENCOUNTER)),
+                false, null, null, null, "five-room", null, chapterId);
+    }
+
+    @Test
+    void emptyChapter_isFilledInsteadOfCreatingAnother() {
+        Chapter bare = Chapter.builder().id("c1").name("Chapitre 1").arcId("a1").order(0).build();
+        when(arcRepository.findByCampaignId(CAMP)).thenReturn(List.of(
+                Arc.builder().id("a1").type(ArcType.LINEAR).order(0).build()));
+        when(chapterRepository.findById("c1")).thenReturn(java.util.Optional.of(bare));
+        when(sceneRepository.findByChapterId("c1")).thenReturn(List.of());
+        when(chapterRepository.save(any(Chapter.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        GuidedSkeleton.Result result = service.create(CAMP, into("a1", "c1"));
+
+        verify(chapterService, never()).createChapter(any(Chapter.class));
+        assertEquals("c1", result.chapterId());
+        assertEquals("La crypte oubliée", bare.getName());
+        assertEquals("Le village sera maudit", bare.getNarrativeStakes());
+        assertEquals("five-room", bare.getGuidedMethod());
+        assertEquals("c1", createdScenes.get(0).getChapterId());
+    }
+
+    @Test
+    void chapterWithScenes_orFromAnotherArc_isLeftAlone() {
+        when(arcRepository.findByCampaignId(CAMP)).thenReturn(List.of(
+                Arc.builder().id("a1").type(ArcType.LINEAR).order(0).build()));
+        Chapter written = Chapter.builder().id("c1").name("Chapitre 1").arcId("a1").order(0).build();
+        when(chapterRepository.findById("c1")).thenReturn(java.util.Optional.of(written));
+        when(sceneRepository.findByChapterId("c1")).thenReturn(List.of(Scene.builder().id("s").chapterId("c1").build()));
+        Chapter elsewhere = Chapter.builder().id("c9").name("Ailleurs").arcId("a9").order(0).build();
+        when(chapterRepository.findById("c9")).thenReturn(java.util.Optional.of(elsewhere));
+
+        assertEquals("new-chap", service.create(CAMP, into("a1", "c1")).chapterId());
+        assertEquals("new-chap", service.create(CAMP, into("a1", "c9")).chapterId());
+        assertEquals("Chapitre 1", written.getName());
+        assertEquals("Ailleurs", elsewhere.getName());
+    }
+
+    // --- Placement en quête ---
+
+    private static GuidedSkeleton asQuest(String hubArcId, String newArcName) {
+        return new GuidedSkeleton(hubArcId, newArcName,
+                new GuidedSkeleton.ChapterSpec("Le manoir Corvin", "Un héritier disparaît", "Le retrouver", "La lignée s'éteint", "Le majordome ment"),
+                List.of(new GuidedSkeleton.SceneSpec("L'affaire commence", null, SceneType.EVENT, null, null, null, null, "hook")),
+                false, null, null, null, "investigation", true, null);
+    }
+
+    private void stubQuestCreation(String containerArcId) {
+        Chapter container = Chapter.builder().id("container").name("Le manoir Corvin").arcId(containerArcId).order(0).build();
+        when(questService.createQuest(any(Quest.class))).thenAnswer(inv -> {
+            Quest q = inv.getArgument(0);
+            q.setId("quest-1");
+            q.setNodes(new ArrayList<>(List.of(new QuestNodeRef(NodeType.CHAPTER, "container", 0))));
+            return q;
+        });
+        when(chapterRepository.findById("container")).thenReturn(java.util.Optional.of(container));
+        when(chapterRepository.save(any(Chapter.class))).thenAnswer(inv -> inv.getArgument(0));
+    }
+
+    @Test
+    void quest_carriesTheText_andItsContainerKeepsTheMethodAndTheScenes() {
+        when(arcRepository.findByCampaignId(CAMP)).thenReturn(List.of(
+                Arc.builder().id("hub").type(ArcType.HUB).order(0).build()));
+        when(questRepository.findByCampaignId(CAMP)).thenReturn(List.of(Quest.builder().id("q0").order(3).build()));
+        stubQuestCreation("hub");
+
+        GuidedSkeleton.Result result = service.create(CAMP, asQuest("hub", null));
+
+        ArgumentCaptor<Quest> quest = ArgumentCaptor.forClass(Quest.class);
+        verify(questService).createQuest(quest.capture());
+        assertEquals("hub", quest.getValue().getArcId());
+        assertEquals(CAMP, quest.getValue().getCampaignId());
+        assertEquals("Le manoir Corvin", quest.getValue().getName());
+        assertEquals("La lignée s'éteint", quest.getValue().getNarrativeStakes());
+        assertEquals("Le majordome ment", quest.getValue().getGmNotes());
+        assertEquals(4, quest.getValue().getOrder());
+        verify(chapterService, never()).createChapter(any(Chapter.class));
+        assertEquals("quest-1", result.questId());
+        assertEquals("container", result.chapterId());
+        assertEquals("hub", result.arcId());
+        assertEquals("container", createdScenes.get(0).getChapterId());
+        assertEquals("hook", createdScenes.get(0).getGuidedRole());
+
+        ArgumentCaptor<Chapter> container = ArgumentCaptor.forClass(Chapter.class);
+        verify(chapterRepository).save(container.capture());
+        assertEquals("investigation", container.getValue().getGuidedMethod());
+    }
+
+    @Test
+    void quest_withoutArc_isAFreeQuest() {
+        stubQuestCreation("system");
+
+        GuidedSkeleton.Result result = service.create(CAMP, asQuest(null, null));
+
+        ArgumentCaptor<Quest> quest = ArgumentCaptor.forClass(Quest.class);
+        verify(questService).createQuest(quest.capture());
+        assertNull(quest.getValue().getArcId());
+        assertEquals("system", result.arcId());
+        assertEquals("quest-1", result.questId());
+    }
+
+    @Test
+    void quest_rejectsALinearArc_anUnknownArc_andANewArc() {
+        when(arcRepository.findByCampaignId(CAMP)).thenReturn(List.of(
+                Arc.builder().id("a1").type(ArcType.LINEAR).order(0).build()));
+
+        assertThrows(IllegalArgumentException.class, () -> service.create(CAMP, asQuest("a1", null)));
+        assertThrows(IllegalArgumentException.class, () -> service.create(CAMP, asQuest("ailleurs", null)));
+        assertThrows(IllegalArgumentException.class, () -> service.create(CAMP, asQuest(null, "Nouvel arc")));
+        verify(questService, never()).createQuest(any(Quest.class));
     }
 }

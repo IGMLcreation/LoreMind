@@ -2,6 +2,7 @@ package com.loremind.infrastructure.web.controller;
 
 import com.loremind.application.campaigncontext.SceneService;
 import com.loremind.domain.campaigncontext.structure.Scene;
+import com.loremind.domain.campaigncontext.structure.SceneType;
 import com.loremind.infrastructure.web.dto.campaigncontext.SceneDTO;
 import com.loremind.infrastructure.web.mapper.SceneMapper;
 import org.springframework.http.ResponseEntity;
@@ -55,6 +56,26 @@ public class SceneController {
         Scene updatedScene = sceneService.updateScene(id, sceneMapper.toDomain(sceneDTO));
         return ResponseEntity.ok(sceneMapper.toDTO(updatedScene));
     }
+
+    /** Donne à la scène un rôle dans la méthode guidée de son chapitre, ou le retire ({@code role} nul ou vide). */
+    @PutMapping("/{id}/guided-role")
+    public ResponseEntity<SceneDTO> setGuidedRole(@PathVariable String id, @RequestBody GuidedRoleRequest req) {
+        if (sceneService.getSceneById(id).isEmpty()) {
+            return ResponseEntity.notFound().build();
+        }
+        return ResponseEntity.ok(sceneMapper.toDTO(sceneService.setGuidedRole(id, req.role())));
+    }
+
+    public record GuidedRoleRequest(String role) {}
+
+    /** Crée, à la fin du chapitre, la scène qui tient un rôle de sa méthode guidée. */
+    @PostMapping("/guided")
+    public ResponseEntity<SceneDTO> createGuidedScene(@RequestBody GuidedSceneRequest req) {
+        Scene created = sceneService.createGuidedScene(req.chapterId(), req.name(), req.type(), req.role());
+        return ResponseEntity.ok(sceneMapper.toDTO(created));
+    }
+
+    public record GuidedSceneRequest(String chapterId, String name, SceneType type, String role) {}
 
     @DeleteMapping("/{id}")
     public ResponseEntity<Void> deleteScene(@PathVariable String id) {

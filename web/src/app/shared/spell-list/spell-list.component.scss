@@ -1,0 +1,118 @@
+.spell-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+
+.spell {
+  background: #0b1220;
+  border: 1px solid #1f2937;
+  border-left: 3px solid #312e81;
+  border-radius: 8px;
+  overflow: hidden;
+
+  &--open { border-left-color: #6c63ff; }
+}
+
+.spell-head {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  width: 100%;
+  padding: 0.5rem 0.65rem;
+  background: transparent;
+  border: none;
+  color: inherit;
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+
+  &:hover { background: rgba(255, 255, 255, 0.03); }
+}
+
+.spell-chevron {
+  flex-shrink: 0;
+  color: #6b7280;
+}
+
+.spell-level {
+  flex-shrink: 0;
+  max-width: 8rem;
+  padding: 0.1rem 0.45rem;
+  border-radius: 999px;
+  background: rgba(108, 99, 255, 0.2);
+  border: 1px solid rgba(108, 99, 255, 0.5);
+  color: #ddd6fe;
+  font-size: 0.72rem;
+  font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.spell-name {
+  flex: 1;
+  min-width: 0;
+  color: white;
+  font-size: 0.92rem;
+  font-weight: 600;
+}
+
+.spell-school {
+  flex-shrink: 0;
+  max-width: 9rem;
+  padding: 0.05rem 0.45rem;
+  border-radius: 999px;
+  background: #1f2937;
+  color: #9ca3af;
+  font-size: 0.72rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.spell-body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  padding: 0.15rem 0.8rem 0.8rem 1.85rem;
+}
+
+.spell-values {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem 1.1rem;
+  margin: 0;
+
+  div { display: flex; align-items: baseline; gap: 0.35rem; }
+
+  dt {
+    color: #9ca3af;
+    font-size: 0.72rem;
+    font-weight: 600;
+    letter-spacing: 0.03em;
+    text-transform: uppercase;
+  }
+
+  dd {
+    margin: 0;
+    color: #e5e7eb;
+    font-size: 0.88rem;
+  }
+}
+
+.spell-description {
+  margin: 0;
+  color: #d1d5db;
+  font-size: 0.9rem;
+  line-height: 1.55;
+  // Les descriptions viennent des règles : on garde leurs retours à la ligne.
+  white-space: pre-wrap;
+}
+
+.spell-empty {
+  margin: 0;
+  color: #6b7280;
+  font-size: 0.85rem;
+  font-style: italic;
+}

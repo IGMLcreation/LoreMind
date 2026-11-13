@@ -102,7 +102,7 @@
     height: 0;
 
     &:checked + .flag-toggle-slider {
-      background: var(--color-primary, #34a853);
+      background: #34a853;
     }
 
     &:checked + .flag-toggle-slider::before {

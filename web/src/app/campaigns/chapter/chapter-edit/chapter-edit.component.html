@@ -43,6 +43,9 @@
       [startOpen]="assistParam === 'draft-scenes'"
       (created)="onScenesCreated($event)"></app-scene-draft-panel>
 
+    <!-- ═══ NOYAU : toujours visible. Ce sont les champs que l'appli comprend (relecture,
+    méthodes guidées, bilan de préparation). ═══ -->
+
     <!-- Identité -->
     <div class="field">
       <label for="chapter-edit-name">{{ 'chapterEdit.nameLabel' | translate }}</label>
@@ -67,36 +70,6 @@
         rows="5">
       </textarea>
     </div>
-
-    <div class="field">
-      <label>{{ 'chapterEdit.icon' | translate }}</label>
-      <app-icon-picker [options]="campaignIconOptions" [(selected)]="selectedIcon"></app-icon-picker>
-    </div>
-
-    <!-- Illustrations (galerie editable, rendu editorial) -->
-    <app-expandable-section [title]="'chapterEdit.illustrations' | translate" icon="🖼️" [filled]="illustrationsFilled">
-      <app-image-gallery
-        [imageIds]="illustrationImageIds"
-        [editable]="true"
-        [layout]="'EDITORIAL'"
-        (imageIdsChange)="illustrationImageIds = $event">
-      </app-image-gallery>
-      <small class="field-hint">{{ 'chapterEdit.illustrationsHint' | translate }}</small>
-    </app-expandable-section>
-
-    <!-- Notes du MJ (privé) -->
-    <app-expandable-section [title]="'chapterEdit.gmNotesSectionTitle' | translate" icon="🔒" variant="private" [filled]="gmNotesFilled">
-      <div class="field">
-        <label for="chapter-edit-gm-notes">{{ 'chapterEdit.gmNotesLabel' | translate }}</label>
-        <textarea
-          id="chapter-edit-gm-notes"
-          formControlName="gmNotes"
-          [placeholder]="'chapterEdit.gmNotesPlaceholder' | translate"
-          rows="6">
-        </textarea>
-        <small class="field-hint">{{ 'chapterEdit.gmNotesHint' | translate }}</small>
-      </div>
-    </app-expandable-section>
 
     <!-- Objectifs et enjeux -->
     <app-expandable-section [title]="'chapterEdit.objectivesStakesSectionTitle' | translate" icon="🎯" [initiallyOpen]="focusSection === 'stakes'" [filled]="objectivesStakesFilled">
@@ -128,9 +101,43 @@
       </div>
     </app-expandable-section>
 
+    <!-- ═══ RUBRIQUES : optionnelles. Affichées si elles ont déjà du contenu ou si l'auteur
+    les a demandées (voir campaigns/entity-blocks.ts). ═══ -->
+
+    @if (shows('gmNotes')) {
+      <!-- Notes du MJ (privé) -->
+      <app-expandable-section [title]="'chapterEdit.gmNotesSectionTitle' | translate" icon="🔒" variant="private" [initiallyOpen]="blocks.isAdded('gmNotes')" [filled]="gmNotesFilled">
+        <div class="field">
+          <label for="chapter-edit-gm-notes">{{ 'chapterEdit.gmNotesLabel' | translate }}</label>
+          <textarea
+            id="chapter-edit-gm-notes"
+            formControlName="gmNotes"
+            [placeholder]="'chapterEdit.gmNotesPlaceholder' | translate"
+            rows="6">
+          </textarea>
+          <small class="field-hint">{{ 'chapterEdit.gmNotesHint' | translate }}</small>
+        </div>
+      </app-expandable-section>
+    }
+
+    @if (shows('illustrations')) {
+      <!-- Illustrations (galerie editable, rendu editorial) -->
+      <app-expandable-section [title]="'chapterEdit.illustrations' | translate" icon="🖼️" [initiallyOpen]="blocks.isAdded('illustrations')" [filled]="illustrationsFilled">
+        <app-image-gallery
+          [imageIds]="illustrationImageIds"
+          [editable]="true"
+          [layout]="'EDITORIAL'"
+          (imageIdsChange)="illustrationImageIds = $event"
+          [placements]="illustrationPlacements"
+          (placementsChange)="illustrationPlacements = $event">
+        </app-image-gallery>
+        <small class="field-hint">{{ 'chapterEdit.illustrationsHint' | translate }}</small>
+      </app-expandable-section>
+    }
+
     <!-- ===== Pages Lore associées (B2 cross-context) ===== -->
-    @if (loreId) {
-      <app-expandable-section [title]="'chapterEdit.relatedPages' | translate" icon="🔗" [filled]="loreFilled">
+    @if (loreId && shows('lore')) {
+      <app-expandable-section [title]="'chapterEdit.relatedPages' | translate" icon="🔗" [initiallyOpen]="blocks.isAdded('lore')" [filled]="loreFilled">
         <app-lore-link-picker
           [value]="relatedPageIds"
           [availablePages]="availablePages"
@@ -143,6 +150,16 @@
       </app-expandable-section>
     }
 
+    @if (shows('icon')) {
+      <div class="field">
+        <label>{{ 'chapterEdit.icon' | translate }}</label>
+        <app-icon-picker [options]="campaignIconOptions" [(selected)]="selectedIcon"></app-icon-picker>
+      </div>
+    }
+
+    <!-- Rubriques encore disponibles : on n'ajoute que ce dont la fiche a besoin. -->
+    <app-block-adder [choices]="addableBlocks" (add)="addBlock($event)"></app-block-adder>
+
     @if (!loreId) {
       <div class="field">
         <small class="field-hint">
@@ -150,7 +167,6 @@
         </small>
       </div>
     }
-
   </form>
 
 </div>

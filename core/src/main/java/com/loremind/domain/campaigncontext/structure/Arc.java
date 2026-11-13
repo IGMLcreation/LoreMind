@@ -5,6 +5,8 @@ import lombok.Data;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.HashMap;
+import java.util.Map;
 
 /**
  * Entité de domaine représentant un Arc narratif.
@@ -56,6 +58,13 @@ public class Arc {
      */
     @Builder.Default
     private List<String> illustrationImageIds = new ArrayList<>();
+
+    /**
+     * Placement voulu dans le livret PDF pour certaines de ces illustrations : id d'image →
+     * nom d'un {@code ImagePlacement}. Une image absente de la carte suit les règles par défaut.
+     */
+    @Builder.Default
+    private Map<String, String> illustrationPlacements = new HashMap<>();
 
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;

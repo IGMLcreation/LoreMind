@@ -512,4 +512,214 @@ class WritingReviewServiceTest {
         tree(none, chapter("chap", "arc"), List.of(scene("s1", 0).build()));
         assertFalse(ruleIds().contains("WRITE-017-SINGLE-HOOK"), "accroches non renseignées : pas de remarque");
     }
+
+    // --- WRITE-018 à 021 : méthode guidée du chapitre ---
+
+    private static Chapter guidedChapter(String method) {
+        Chapter c = chapter("chap", "arc");
+        c.setGuidedMethod(method);
+        return c;
+    }
+
+    /** Les scènes d'une méthode, une par rôle, dans l'ordre (typées, avec un choix décrit). */
+    private static List<Scene.SceneBuilder> roleScenes(String... roles) {
+        return IntStream.range(0, roles.length)
+                .mapToObj(i -> scene(roles[i], i).guidedRole(roles[i]))
+                .collect(Collectors.toCollection(ArrayList::new));
+    }
+
+    private static List<Scene> built(List<Scene.SceneBuilder> builders) {
+        return builders.stream().map(Scene.SceneBuilder::build).toList();
+    }
+
+    @Test
+    void methodIncomplete_whenARoleHasNoScene() {
+        List<Scene.SceneBuilder> rooms = roleScenes("room1", "room2", "room4");
+        tree(arc("arc", ArcType.LINEAR), guidedChapter("five-room"), built(rooms));
+        WritingRemark r = remark("WRITE-018-METHOD-INCOMPLETE");
+        assertEquals(ReadinessEntityType.CHAPTER, r.entityType());
+        assertEquals("2", r.params().get("count"));
+        assertEquals("5", r.params().get("total"));
+    }
+
+    @Test
+    void methodIncomplete_notRaised_whenEveryRoleIsHeld_orWithoutMethod_orUnknownMethod() {
+        List<Scene> rooms = built(roleScenes("room1", "room2", "room3", "room4", "room5"));
+        tree(arc("arc", ArcType.LINEAR), guidedChapter("five-room"), rooms);
+        assertFalse(ruleIds().contains("WRITE-018-METHOD-INCOMPLETE"));
+
+        tree(arc("arc", ArcType.LINEAR), guidedChapter(null), built(roleScenes("room1")));
+        assertFalse(ruleIds().contains("WRITE-018-METHOD-INCOMPLETE"));
+
+        tree(arc("arc", ArcType.LINEAR), guidedChapter("heist"), built(roleScenes("plan")));
+        assertFalse(ruleIds().contains("WRITE-018-METHOD-INCOMPLETE"));
+    }
+
+    @Test
+    void trialIsCombat_whenTheSecondRoomIsAFight() {
+        List<Scene.SceneBuilder> rooms = roleScenes("room1", "room2", "room3", "room4", "room5");
+        rooms.get(1).type(SceneType.ENCOUNTER).gmSecretNotes("Ils gardent le pont");
+        tree(arc("arc", ArcType.LINEAR), guidedChapter("five-room"), built(rooms));
+        assertEquals("room2", remark("WRITE-019-TRIAL-IS-COMBAT").entityId());
+    }
+
+    @Test
+    void trialIsCombat_notRaised_whenAnotherRoomIsAFight() {
+        List<Scene.SceneBuilder> rooms = roleScenes("room1", "room2", "room3", "room4", "room5");
+        rooms.get(3).type(SceneType.ENCOUNTER).gmSecretNotes("Il défend son trésor");
+        tree(arc("arc", ArcType.LINEAR), guidedChapter("five-room"), built(rooms));
+        assertFalse(ruleIds().contains("WRITE-019-TRIAL-IS-COMBAT"));
+    }
+
+    @Test
+    void conclusionFewClues_whenFewerThanThreeLeadsReachIt() {
+        List<Scene.SceneBuilder> nodes = roleScenes("hook", "node1", "node2", "node3", "conclusion", "proactive");
+        nodes.get(1).branches(List.of(to("conclusion")));
+        nodes.get(2).branches(List.of(to("conclusion")));
+        nodes.get(4).type(SceneType.ENCOUNTER).gmSecretNotes("Le coupable se défend");
+        tree(arc("arc", ArcType.LINEAR), guidedChapter("investigation"), built(nodes));
+        WritingRemark r = remark("WRITE-020-CONCLUSION-FEW-CLUES");
+        assertEquals("conclusion", r.entityId());
+        assertEquals("2", r.params().get("incoming"));
+    }
+
+    @Test
+    void conclusionFewClues_notRaised_withThreeLeads_orWhenTheRevelationRuleAlreadySpeaks() {
+        List<Scene.SceneBuilder> nodes = roleScenes("hook", "node1", "node2", "node3", "conclusion", "proactive");
+        nodes.get(1).branches(List.of(to("conclusion")));
+        nodes.get(2).branches(List.of(to("conclusion")));
+        nodes.get(3).branches(List.of(to("conclusion")));
+        nodes.get(4).type(SceneType.ENCOUNTER).gmSecretNotes("Le coupable se défend");
+        tree(arc("arc", ArcType.LINEAR), guidedChapter("investigation"), built(nodes));
+        assertFalse(ruleIds().contains("WRITE-020-CONCLUSION-FEW-CLUES"));
+
+        List<Scene.SceneBuilder> revelation = roleScenes("hook", "node1", "node2", "node3", "conclusion", "proactive");
+        revelation.get(1).branches(List.of(to("conclusion")));
+        revelation.get(2).branches(List.of(to("node3")));
+        revelation.get(4).type(SceneType.REVELATION);
+        tree(arc("arc", ArcType.LINEAR), guidedChapter("investigation"), built(revelation));
+        Set<String> ids = ruleIds();
+        assertTrue(ids.contains("WRITE-003-SINGLE-CLUE"));
+        assertFalse(ids.contains("WRITE-020-CONCLUSION-FEW-CLUES"));
+    }
+
+    @Test
+    void planWithoutSigns_whenMostStepsShowNothingToThePlayers() {
+        List<Scene.SceneBuilder> steps = roleScenes("step1", "step2", "step3", "step4", "step5", "step6");
+        for (int i = 0; i < 4; i++) steps.get(i).choicesConsequences(null);
+        tree(arc("arc", ArcType.LINEAR), guidedChapter("villain-plan"), built(steps));
+        WritingRemark r = remark("WRITE-021-PLAN-WITHOUT-SIGNS");
+        assertEquals("4", r.params().get("count"));
+        assertEquals("6", r.params().get("total"));
+    }
+
+    @Test
+    void planWithoutSigns_notRaised_whenMostStepsLeaveASign() {
+        List<Scene.SceneBuilder> steps = roleScenes("step1", "step2", "step3", "step4", "step5", "step6");
+        steps.get(0).choicesConsequences(null);
+        tree(arc("arc", ArcType.LINEAR), guidedChapter("villain-plan"), built(steps));
+        assertFalse(ruleIds().contains("WRITE-021-PLAN-WITHOUT-SIGNS"));
+    }
+
+    /** Un donjon en 5 salles tel que l'assistant le crée : salles chaînées, récompense en révélation. */
+    private static List<Scene> chainedFiveRooms() {
+        List<Scene.SceneBuilder> rooms = roleScenes("room1", "room2", "room3", "room4", "room5");
+        for (int i = 0; i < 4; i++) rooms.get(i).branches(List.of(to("room" + (i + 2))));
+        rooms.get(4).type(SceneType.REVELATION);
+        return built(rooms);
+    }
+
+    @Test
+    void fiveRoomDungeon_isNotBlamedForBeingLinear() {
+        tree(arc("arc", ArcType.HUB), guidedChapter("five-room"), chainedFiveRooms());
+        Set<String> ids = ruleIds();
+        assertFalse(ids.contains("WRITE-012-CHOKEPOINT"));
+        assertFalse(ids.contains("WRITE-003-SINGLE-CLUE"));
+    }
+
+    @Test
+    void sameChainWithoutTheMethod_isStillReviewed() {
+        tree(arc("arc", ArcType.HUB), guidedChapter(null), chainedFiveRooms());
+        Set<String> ids = ruleIds();
+        assertTrue(ids.contains("WRITE-012-CHOKEPOINT"));
+        assertTrue(ids.contains("WRITE-003-SINGLE-CLUE"));
+    }
+
+    @Test
+    void remarksOfAGuidedChapter_carryItsMethod() {
+        tree(arc("arc", ArcType.LINEAR), guidedChapter("five-room"), built(roleScenes("room1", "room2", "room4")));
+        assertEquals("five-room", remark("WRITE-018-METHOD-INCOMPLETE").params().get("guidedMethod"));
+    }
+
+    // --- Conteneur de quête : les enjeux écrits sur la quête comptent ---
+
+    private static Quest questOver(String chapterId, String stakes) {
+        return Quest.builder().id("q1").campaignId(CAMP).arcId("arc").name("Quête").narrativeStakes(stakes)
+                .nodes(List.of(new com.loremind.domain.campaigncontext.quest.QuestNodeRef(
+                        com.loremind.domain.campaigncontext.quest.NodeType.CHAPTER, chapterId, 0)))
+                .build();
+    }
+
+    @Test
+    void noStakes_notRaised_onAQuestContainerWhoseQuestHasStakes() {
+        Chapter container = chapter("chap", "arc");
+        container.setNarrativeStakes(null);
+        tree(arc("arc", ArcType.HUB), container, List.of(scene("s1", 0).build()));
+        when(questRepository.findByCampaignId(CAMP)).thenReturn(List.of(questOver("chap", "La lignée s'éteint")));
+        assertFalse(ruleIds().contains("WRITE-005-NO-STAKES"));
+    }
+
+    @Test
+    void noStakes_stillRaised_whenTheQuestHasNoneEither() {
+        Chapter container = chapter("chap", "arc");
+        container.setNarrativeStakes(null);
+        tree(arc("arc", ArcType.HUB), container, List.of(scene("s1", 0).build()));
+        when(questRepository.findByCampaignId(CAMP)).thenReturn(List.of(questOver("chap", " ")));
+        assertTrue(ruleIds().contains("WRITE-005-NO-STAKES"));
+    }
+
+    // --- Arc créé d'office : ni réclamé, ni cité ---
+
+    private static Arc defaultArc(String name) {
+        return Arc.builder().id("arc").name(name).campaignId(CAMP).type(ArcType.LINEAR).order(0).build();
+    }
+
+    @Test
+    void implicitArc_isNotAskedForStakes_andTheEndingRemarkDoesNotNameIt() {
+        tree(defaultArc("Arc principal"), chapter("chap", "arc"), List.of(
+                scene("s1", 0).build(),
+                scene("final", 1).type(SceneType.LOCATION).choicesConsequences(null).build()));
+
+        assertTrue(service.review(CAMP).remarks().stream().noneMatch(r -> r.entityType() == ReadinessEntityType.ARC));
+        assertEquals("true", remark("WRITE-009-SINGLE-ENDING").params().get("implicitArc"));
+    }
+
+    @Test
+    void arcNamedByTheAuthor_isReviewedAsBefore() {
+        tree(defaultArc("La saison des cendres"), chapter("chap", "arc"), List.of(
+                scene("s1", 0).build(),
+                scene("final", 1).type(SceneType.LOCATION).choicesConsequences(null).build()));
+
+        assertEquals(ReadinessEntityType.ARC, remark("WRITE-005-NO-STAKES").entityType());
+        assertNull(remark("WRITE-009-SINGLE-ENDING").params().get("implicitArc"));
+    }
+
+    @Test
+    void implicitArc_requiresALoneBareLinearArcWithItsDefaultName() {
+        Arc lone = defaultArc("Main arc");
+        Arc system = Arc.builder().id("sys").name("Quêtes libres").campaignId(CAMP).type(ArcType.SYSTEM).order(9999).build();
+        assertTrue(ImplicitArc.is(lone, List.of(lone)));
+        assertTrue(ImplicitArc.is(lone, List.of(lone, system)));
+
+        Arc other = Arc.builder().id("a2").name("Acte II").campaignId(CAMP).type(ArcType.LINEAR).order(1).build();
+        assertFalse(ImplicitArc.is(lone, List.of(lone, other)));
+        assertFalse(ImplicitArc.is(defaultArc("Acte I"), List.of(defaultArc("Acte I"))));
+
+        Arc written = defaultArc("Arc principal");
+        written.setHooks("- Un ami disparaît");
+        assertFalse(ImplicitArc.is(written, List.of(written)));
+
+        Arc hub = Arc.builder().id("hub").name("Arc principal").campaignId(CAMP).type(ArcType.HUB).order(0).build();
+        assertFalse(ImplicitArc.is(hub, List.of(hub)));
+    }
 }

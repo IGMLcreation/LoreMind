@@ -20,7 +20,7 @@
     "placementNewArcLabel": "New arc name",
     "placementNewArcPlaceholder": "E.g.: The Northern Lands",
     "reviewArc": "Arc",
-    "reviewChapter": "Chapter",
+    "reviewChapter": "Adventure",
     "linkScenes": "Link the rooms in order (\"To the next room\" exits)",
     "linkLabel": "To the next room",
     "reviewAfter": "Everything stays editable afterwards. Have a look at the \"Editor's review\" on the campaign page: it will tell you what can still be strengthened.",
@@ -29,7 +29,7 @@
       "steps": {
         "placement": {
           "title": "The five-room dungeon",
-          "why": "A simple method to write a short, complete adventure, ideal for one session. It chains five key moments: a guardian at the entrance, a challenge that can't be solved with a sword, a setback, the climax, then the reward. The \"dungeon\" can be any place: a manor, a ship, a forest, a masked ball… Start by choosing where to file the adventure in your campaign.",
+          "why": "A simple method to write a short, complete adventure, ideal for one session. It chains five key moments: a guardian at the entrance, a challenge that can't be solved with a sword, a setback, the climax, then the reward. The \"dungeon\" can be any place: a manor, a ship, a forest, a masked ball…",
           "example": "A crypt under a village chapel, where a relic was stolen. Or a smuggler's ship, on the night it sets sail."
         },
         "frame": {
@@ -69,7 +69,7 @@
         },
         "review": {
           "title": "Your adventure is ready to be created",
-          "why": "Here is what will be created: a chapter and its five scenes, already typed so the review can help you with pacing."
+          "why": "Here is what will be created: an adventure and its five scenes, already typed so the review can help you with pacing."
         }
       },
       "fields": {
@@ -231,10 +231,11 @@
           "name": "The reward"
         }
       },
-      "tagline": "A short adventure in five beats in a single place: a guardian, a challenge, a setback, the climax, the reward."
+      "tagline": "A short adventure in five beats in a single place: a guardian, a challenge, a setback, the climax, the reward.",
+      "fits": "One session, one place. Ideal to get started or for a side quest."
     },
     "chooserTitle": "Write with a guided method",
-    "chooserIntro": "Pick a structure: the wizard asks you the right questions, step by step, then creates the chapter and its scenes. You can write everything yourself, or start from an idea and let the AI suggest answers that you then edit.",
+    "chooserIntro": "Pick a structure: the wizard asks you the right questions, step by step, then creates the adventure and its scenes. You can write everything yourself, or start from an idea and let the AI suggest answers that you then edit.",
     "chooserStart": "Start",
     "chooserScenes": "{{count}} scenes",
     "reviewClock": "A \"{{name}}\" clock with {{segments}} segments will be created in each playthrough of the campaign.",
@@ -250,7 +251,7 @@
       "steps": {
         "placement": {
           "title": "Where to put the investigation?",
-          "why": "The investigation becomes a chapter. Put it in an existing arc or create a new one.",
+          "why": "The investigation becomes an adventure of your campaign, stored in the arc you choose.",
           "example": "An arc \"The season of ashes\" grouping several cases."
         },
         "mystery": {
@@ -290,7 +291,7 @@
         },
         "review": {
           "title": "Summary",
-          "why": "Check the scenes before creating the chapter. Everything can be edited afterwards, and the editor review will point out what's missing."
+          "why": "Check the scenes before creating the adventure. Everything can be edited afterwards, and the editor review will point out what's missing."
         }
       },
       "fields": {
@@ -472,7 +473,8 @@
         "proactive": {
           "name": "The enemy strikes back"
         }
-      }
+      },
+      "fits": "One or two sessions. For a table that enjoys questioning, searching and cross-checking."
     },
     "villainPlan": {
       "name": "The villain's plan",
@@ -480,7 +482,7 @@
       "steps": {
         "placement": {
           "title": "Where to put the plan?",
-          "why": "The plan becomes a chapter whose scenes are events to trigger across sessions. Put it in an existing arc or create a new one.",
+          "why": "The plan becomes an adventure whose scenes are events to trigger over the sessions.",
           "example": "The campaign's main arc, so the threat weighs on everything else."
         },
         "villain": {
@@ -525,7 +527,7 @@
         },
         "review": {
           "title": "Summary",
-          "why": "Check the steps before creating the chapter. The scenes aren't linked to each other: it's the enemy who moves forward, and you trigger each step at the right time."
+          "why": "Check the steps before creating the adventure. The scenes aren't linked to each other: it's the enemy who moves forward, and you trigger each step at the right time."
         }
       },
       "fields": {
@@ -733,7 +735,8 @@
           "name": "Goal reached"
         },
         "clockName": "The enemy's plan"
-      }
+      },
+      "fits": "A running thread over several sessions, laid on top of the rest of the campaign."
     },
     "ai": {
       "title": "Your starting idea",
@@ -747,6 +750,61 @@
       "error": "The AI didn't answer. Check the AI engine in Settings, then try again.",
       "hint": "The AI develops your idea following the method step by step, and only fills empty fields: it never touches what you wrote.",
       "ideaFirst": "Write your idea first: the AI always starts from what you have in mind, never from nothing."
+    },
+    "arcEntryTitle": "Write this arc's next adventure with a guided method",
+    "createAltTitle": "Start from a guided method",
+    "createAltText": "Five-room dungeon, investigation, villain's plan: the wizard asks you the questions and creates the adventure with its scenes.",
+    "createAltOr": "or create an empty adventure",
+    "structure": {
+      "title": "Method followed: {{method}}",
+      "progress": "Beats with a scene: {{done}} of {{total}}",
+      "missing": "No scene yet",
+      "create": "Create this scene",
+      "assign": "Give this role to an existing scene…",
+      "unassign": "Remove the role",
+      "unassignTitle": "The scene stays in the adventure: it simply no longer holds this role.",
+      "others": "{{n}} other scene(s) hold no role in the method.",
+      "detach": "Stop following this method",
+      "detachTitle": "Stop following this method?",
+      "detachMessage": "The scenes stay as they are: only the method reminder and the scenes' roles go away.",
+      "offer": "No guided method is followed here.",
+      "offerButton": "Follow a method",
+      "applyTitle": "Pick a method",
+      "applyIntro": "Nothing is rewritten: the method shows you the beats of the adventure, and you say which scene holds each role, or create the missing ones.",
+      "apply": "Follow this method",
+      "suggested": "Suggested by the review",
+      "seeChapter": "See the whole method",
+      "error": "The operation failed. Try again in a moment."
+    },
+    "placementSimple": "Your campaign is still very simple: the adventure will go straight into it. You can organise it into arcs later.",
+    "placementContext": "The adventure will go into the arc \"{{name}}\".",
+    "placementContextQuest": "The adventure will go into \"{{name}}\", an any-order arc.",
+    "placementChange": "Put it somewhere else",
+    "placementQuest": "Put it in an any-order arc",
+    "placementQuestArcLabel": "Any-order arc",
+    "reviewQuest": "Adventure",
+    "reviewQuestArc": "Any-order arc",
+    "questEntry": "Guided method",
+    "questEntryTitle": "Write an adventure of this arc with a guided method",
+    "intents": {
+      "title": "What kind of session do you want to write?",
+      "advised": "Suggested",
+      "first": {
+        "label": "My first adventure, short and complete",
+        "why": "Five beats in a single place: the simplest structure for a session that works."
+      },
+      "mystery": {
+        "label": "A mystery to solve",
+        "why": "The leads cross-check each other: the investigation moves on even if the players miss a clue."
+      },
+      "threat": {
+        "label": "A threat growing behind the scenes",
+        "why": "The adversary follows their plan step by step, whether or not the players get involved."
+      },
+      "unsure": {
+        "label": "I don't know yet",
+        "why": "When in doubt, start with this one: it's the simplest, and it works with any place."
+      }
     }
   }
 }

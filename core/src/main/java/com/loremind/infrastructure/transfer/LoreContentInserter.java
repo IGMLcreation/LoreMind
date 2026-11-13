@@ -4,11 +4,13 @@ import com.loremind.infrastructure.persistence.entity.GameSystemJpaEntity;
 import com.loremind.infrastructure.persistence.entity.LoreJpaEntity;
 import com.loremind.infrastructure.persistence.entity.LoreNodeJpaEntity;
 import com.loremind.infrastructure.persistence.entity.PageJpaEntity;
+import com.loremind.infrastructure.persistence.entity.SpellJpaEntity;
 import com.loremind.infrastructure.persistence.entity.TemplateJpaEntity;
 import com.loremind.infrastructure.persistence.jpa.GameSystemJpaRepository;
 import com.loremind.infrastructure.persistence.jpa.LoreJpaRepository;
 import com.loremind.infrastructure.persistence.jpa.LoreNodeJpaRepository;
 import com.loremind.infrastructure.persistence.jpa.PageJpaRepository;
+import com.loremind.infrastructure.persistence.jpa.SpellJpaRepository;
 import com.loremind.infrastructure.persistence.jpa.TemplateJpaRepository;
 import com.loremind.infrastructure.transfer.dto.ContentExport;
 import org.springframework.stereotype.Component;
@@ -25,17 +27,20 @@ import java.util.List;
 class LoreContentInserter {
 
     private final GameSystemJpaRepository gameSystemRepo;
+    private final SpellJpaRepository spellRepo;
     private final LoreJpaRepository loreRepo;
     private final LoreNodeJpaRepository loreNodeRepo;
     private final TemplateJpaRepository templateRepo;
     private final PageJpaRepository pageRepo;
 
     LoreContentInserter(GameSystemJpaRepository gameSystemRepo,
+                        SpellJpaRepository spellRepo,
                         LoreJpaRepository loreRepo,
                         LoreNodeJpaRepository loreNodeRepo,
                         TemplateJpaRepository templateRepo,
                         PageJpaRepository pageRepo) {
         this.gameSystemRepo = gameSystemRepo;
+        this.spellRepo = spellRepo;
         this.loreRepo = loreRepo;
         this.loreNodeRepo = loreNodeRepo;
         this.templateRepo = templateRepo;
@@ -56,7 +61,24 @@ class LoreContentInserter {
             e.setFoundryActorType(d.foundryActorType());
             e.setAuthor(d.author());
             e.setPublic(d.isPublic());
-            maps.gameSystemMap.put(d.id(), gameSystemRepo.save(e).getId());
+            e.setSpellTemplate(d.spellTemplate());
+            Long newId = gameSystemRepo.save(e).getId();
+            maps.gameSystemMap.put(d.id(), newId);
+            // Catalogue de sorts (absent des bundles antérieurs).
+            int order = 0;
+            for (ContentExport.SpellDto s : nullSafe(d.spells())) {
+                if (s == null || s.name() == null || s.name().isBlank()) continue;
+                SpellJpaEntity spell = new SpellJpaEntity();
+                spell.setGameSystemId(newId);
+                spell.setName(s.name());
+                spell.setLevel(s.level());
+                spell.setSchool(s.school());
+                spell.setDescription(s.description());
+                spell.setValues(s.values() != null ? new java.util.HashMap<>(s.values()) : new java.util.HashMap<>());
+                spell.setOrder(order++);
+                Long newSpellId = spellRepo.save(spell).getId();
+                if (s.id() != null) maps.spellMap.put(s.id(), newSpellId);
+            }
         }
         result.count("gameSystems", maps.gameSystemMap.size());
 

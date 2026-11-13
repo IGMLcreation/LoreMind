@@ -16,9 +16,11 @@ import { PersonaViewComponent } from '../../../shared/persona-view/persona-view.
  * Vue lecture seule d'une fiche d'ennemi (même rendu « persona » que les PNJ).
  * Route : /campaigns/:campaignId/enemies/:enemyId
  */
+import { SheetSpellsComponent } from '../../sheet-spells/sheet-spells.component';
+
 @Component({
     selector: 'app-enemy-view',
-    imports: [LucideAngularModule, TranslatePipe, PersonaViewComponent],
+    imports: [LucideAngularModule, TranslatePipe, PersonaViewComponent, SheetSpellsComponent],
     templateUrl: './enemy-view.component.html',
     styleUrls: ['./enemy-view.component.scss']
 })

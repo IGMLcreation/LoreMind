@@ -69,9 +69,18 @@
     },
     "loreLinked": "Only pages linked to the campaign",
     "loreAll": "The whole lore",
+    "themeLabel": "Look",
+    "themeClassic": "Classic",
+    "themeClassicHint": "Plain layout on a white background.",
+    "themeParchment": "Parchment",
+    "themeParchmentHint": "Parchment background, capital-letter headings and boxes in the style of a role-playing book. Print mode removes the background.",
     "formatLabel": "Format",
     "print": "Print mode",
     "printHint": "No colour fills, to save ink.",
+    "refsLabel": "Cross-references",
+    "refsHint": "An NPC or enemy mentioned by its full name gets its page — \"Bertoul the pedlar (p. 9)\" — and a clickable link to its sheet.",
+    "shortNames": "Also recognise first names alone",
+    "shortNamesHint": "\"Maëlis\" for \"Maëlis the Discreet\". More references, but proofread them: a namesake without a sheet would get the same reference.",
     "confirm": "Generate the PDF"
   }
 }

@@ -24,9 +24,11 @@ function indexPagesById(pages: Page[]): Map<string, Page> {
  * Vue lecture seule "WorldAnvil" d'une fiche PNJ.
  * Route : /campaigns/:campaignId/npcs/:npcId
  */
+import { SheetSpellsComponent } from '../../sheet-spells/sheet-spells.component';
+
 @Component({
     selector: 'app-npc-view',
-    imports: [LucideAngularModule, TranslatePipe, RouterLink, PersonaViewComponent, AiChatDrawerComponent],
+    imports: [LucideAngularModule, TranslatePipe, RouterLink, PersonaViewComponent, SheetSpellsComponent, AiChatDrawerComponent],
     templateUrl: './npc-view.component.html',
     styleUrls: ['./npc-view.component.scss']
 })

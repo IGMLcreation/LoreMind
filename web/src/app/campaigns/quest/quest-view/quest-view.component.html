@@ -8,7 +8,8 @@
           }
           {{ quest.name }}
         </h1>
-        <p class="view-subtitle">{{ 'questView.subtitle' | translate }}</p>
+        <!-- Rattachée à un arc à ordre libre : c'est une aventure de cet arc. Sinon, une quête annexe. -->
+        <p class="view-subtitle">{{ (quest.arcId ? 'questView.subtitleAdventure' : 'questView.subtitle') | translate }}</p>
       </div>
       <div class="view-actions">
         @if (containerChapter) {
@@ -65,6 +66,14 @@
       </section>
     </div>
 
+    <!-- Méthode guidée suivie (portée par le conteneur de scènes) : ses temps et leurs scènes. -->
+    @if (containerChapter; as container) {
+      @if (container.guidedMethod) {
+        <app-guided-structure [campaignId]="campaignId" [arcId]="container.arcId" [chapter]="container"
+          [scenes]="containerScenes" (changed)="reload()"></app-guided-structure>
+      }
+    }
+
     <!-- Conditions de déblocage -->
     @if ((quest.prerequisites?.length ?? 0) > 0) {
       <section class="view-section">
@@ -112,6 +121,14 @@
           }
         </div>
       </section>
+    }
+
+    <!-- Quête sans méthode : proposition discrète d'en suivre une (rien n'est réécrit). -->
+    @if (containerChapter; as container) {
+      @if (!container.guidedMethod) {
+        <app-guided-structure [campaignId]="campaignId" [arcId]="container.arcId" [chapter]="container"
+          [scenes]="containerScenes" (changed)="reload()"></app-guided-structure>
+      }
     }
   </div>
 }

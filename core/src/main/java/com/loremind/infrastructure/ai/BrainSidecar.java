@@ -14,6 +14,7 @@ import java.io.IOException;
 import java.util.concurrent.atomic.AtomicReference;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.util.concurrent.TimeUnit;
 
 /**
@@ -38,6 +39,9 @@ import java.util.concurrent.TimeUnit;
 public class BrainSidecar {
 
     private static final Logger log = LoggerFactory.getLogger(BrainSidecar.class);
+
+    /** Au-dela, le journal du Brain est archive au demarrage (un seul fichier precedent garde). */
+    static final long MAX_LOG_BYTES = 5L * 1024 * 1024;
 
     private final BrainSidecarProperties props;
     private final String internalSecret;
@@ -65,7 +69,10 @@ public class BrainSidecar {
         try {
             ProcessBuilder pb = new ProcessBuilder(props.getCommand());
             pb.redirectErrorStream(true);
-            pb.redirectOutput(ProcessBuilder.Redirect.INHERIT);
+            File logFile = prepareLogFile(props.getLogFile(), MAX_LOG_BYTES);
+            pb.redirectOutput(logFile != null
+                    ? ProcessBuilder.Redirect.appendTo(logFile)
+                    : ProcessBuilder.Redirect.INHERIT);
 
             File workingDir = resolveWorkingDir();
             if (workingDir != null) {
@@ -78,8 +85,9 @@ public class BrainSidecar {
 
             Process started = pb.start();
             this.process.set(started);
-            log.info("[Brain] Sidecar demarre (pid={}, cwd={}).",
-                    started.pid(), workingDir != null ? workingDir : "<heritee>");
+            log.info("[Brain] Sidecar demarre (pid={}, cwd={}, journal={}).",
+                    started.pid(), workingDir != null ? workingDir : "<heritee>",
+                    logFile != null ? logFile : "<sortie heritee>");
         } catch (IOException e) {
             log.error("[Brain] Echec du lancement du sidecar (commande={}). "
                             + "Les fonctions IA seront indisponibles. Cause : {}",
@@ -104,6 +112,35 @@ public class BrainSidecar {
             Thread.currentThread().interrupt();
             p.destroyForcibly();
         }
+    }
+
+    /**
+     * Prepare le fichier journal du Brain : cree son dossier et, si le fichier depasse
+     * {@code maxBytes}, l'archive en {@code <nom>.1} (l'archive precedente est remplacee).
+     * Le journal reste ainsi borne sans tache de fond.
+     *
+     * @return le fichier a utiliser, ou {@code null} si aucun n'est configure ou s'il
+     *         ne peut pas etre prepare (la sortie reste alors heritee du Core)
+     */
+    static File prepareLogFile(String logFile, long maxBytes) {
+        if (logFile == null || logFile.isBlank()) {
+            return null;
+        }
+        Path path = Path.of(logFile).toAbsolutePath().normalize();
+        try {
+            if (path.getParent() != null) {
+                Files.createDirectories(path.getParent());
+            }
+            if (Files.isRegularFile(path) && Files.size(path) > maxBytes) {
+                Files.move(path, path.resolveSibling(path.getFileName() + ".1"),
+                        StandardCopyOption.REPLACE_EXISTING);
+            }
+        } catch (IOException e) {
+            log.warn("[Brain] Journal {} inutilisable : {}. Sortie du Brain non conservee.",
+                    path, e.getMessage());
+            return null;
+        }
+        return path.toFile();
     }
 
     /**

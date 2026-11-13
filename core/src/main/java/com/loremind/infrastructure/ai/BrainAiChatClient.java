@@ -69,8 +69,10 @@ public class BrainAiChatClient implements AiChatProvider {
         try {
             // blockLast() : transforme le flux réactif en appel bloquant conforme
             // au contrat synchrone du port. L'appelant choisit le thread.
+            // Délai entre deux évènements : un modèle à raisonnement réfléchit parfois
+            // plus de 100 s avant le premier mot de sa réponse.
             flux
-                .timeout(Duration.ofSeconds(120))
+                .timeout(Duration.ofSeconds(300))
                 .doOnNext(sse -> handleEvent(sse, callbacks))
                 .blockLast();
             callbacks.onComplete().run();

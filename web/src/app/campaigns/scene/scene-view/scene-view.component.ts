@@ -14,7 +14,8 @@ import { EnemyService } from '../../../services/enemy.service';
 import { PageService } from '../../../services/page.service';
 import { LayoutService } from '../../../services/layout.service';
 import { PageTitleService } from '../../../services/page-title.service';
-import { Scene, Room } from '../../../services/campaign.model';
+import { Chapter, Scene, Room } from '../../../services/campaign.model';
+import { GuidedRoleHintComponent } from '../../guided/guided-role-hint.component';
 import { Page } from '../../../services/page.model';
 import { Enemy } from '../../../services/enemy.model';
 import { loadCampaignTreeData, buildCampaignSidebarConfig } from '../../campaign-tree.helper';
@@ -27,7 +28,7 @@ import { ConfirmDialogService } from '../../../shared/confirm-dialog/confirm-dia
  */
 @Component({
     selector: 'app-scene-view',
-    imports: [RouterModule, LucideAngularModule, ImageGalleryComponent, TranslatePipe],
+    imports: [RouterModule, LucideAngularModule, ImageGalleryComponent, TranslatePipe, GuidedRoleHintComponent],
     templateUrl: './scene-view.component.html',
     styleUrls: ['./scene-view.component.scss']
 })
@@ -41,6 +42,10 @@ export class SceneViewComponent implements OnInit {
   chapterId = '';
   sceneId = '';
   scene: Scene | null = null;
+  /** Chapitre de la scène : il porte la méthode guidée dont la scène tient un rôle. */
+  chapter: Chapter | null = null;
+  /** Où voir toute la méthode : la quête dont ce chapitre est le conteneur, sinon le chapitre. */
+  structureLink: string[] = [];
 
   loreId: string | null = null;
   availablePages: Page[] = [];
@@ -95,6 +100,12 @@ export class SceneViewComponent implements OnInit {
       })
     ).subscribe(({ campaign, allCampaigns, scene, treeData, pages, loreId }) => {
       this.scene = scene;
+      this.chapter = (treeData.chaptersByArc[this.arcId] ?? []).find(c => c.id === this.chapterId) ?? null;
+      const quest = (treeData.quests ?? []).find(q =>
+        (q.nodes ?? []).some(n => n.nodeType === 'CHAPTER' && n.nodeId === this.chapterId));
+      this.structureLink = quest
+        ? ['/campaigns', this.campaignId, 'quests', quest.id ?? '']
+        : ['/campaigns', this.campaignId, 'arcs', this.arcId, 'chapters', this.chapterId];
       this.loreId = loreId;
       this.availablePages = pages;
       this.availableEnemies = treeData.enemies ?? [];

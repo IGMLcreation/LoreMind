@@ -117,13 +117,15 @@
       <lucide-icon [img]="Hash" [size]="12"></lucide-icon>
       {{ 'templateFieldsEditor.typeNumber' | translate }}
     </button>
-    <button type="button" class="chip chip-custom" (click)="addBlank('IMAGE')">
-      <lucide-icon [img]="ImageIcon" [size]="12"></lucide-icon>
-      {{ 'templateFieldsEditor.typeImage' | translate }}
-    </button>
-    <button type="button" class="chip chip-custom" (click)="addBlank('KEY_VALUE_LIST')">
-      <lucide-icon [img]="ListOrdered" [size]="12"></lucide-icon>
-      {{ 'templateFieldsEditor.typeKeyValue' | translate }}
-    </button>
+    @if (!simpleOnly) {
+      <button type="button" class="chip chip-custom" (click)="addBlank('IMAGE')">
+        <lucide-icon [img]="ImageIcon" [size]="12"></lucide-icon>
+        {{ 'templateFieldsEditor.typeImage' | translate }}
+      </button>
+      <button type="button" class="chip chip-custom" (click)="addBlank('KEY_VALUE_LIST')">
+        <lucide-icon [img]="ListOrdered" [size]="12"></lucide-icon>
+        {{ 'templateFieldsEditor.typeKeyValue' | translate }}
+      </button>
+    }
   </div>
 </div>

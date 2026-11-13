@@ -21,6 +21,7 @@
         </button>
       </div>
     </header>
+    <app-guided-role-hint [chapter]="chapter" [scene]="scene" [chapterLink]="structureLink"></app-guided-role-hint>
     <!-- Illustrations (rendu editorial magazine) -->
     @if ((scene.illustrationImageIds?.length ?? 0) > 0) {
       <section class="view-section">

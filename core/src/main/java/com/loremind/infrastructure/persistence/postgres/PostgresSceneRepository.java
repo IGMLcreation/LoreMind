@@ -9,6 +9,7 @@ import org.springframework.stereotype.Repository;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.HashMap;
 import java.util.Optional;
 
 /**
@@ -82,6 +83,7 @@ public class PostgresSceneRepository implements SceneRepository {
                 .combatDifficulty(jpaEntity.getCombatDifficulty())
                 .tactics(jpaEntity.getTactics())
                 .purpose(jpaEntity.getPurpose())
+                .guidedRole(jpaEntity.getGuidedRole())
                 .enemies(jpaEntity.getEnemies())
                 .enemyIds(jpaEntity.getEnemyIds() != null
                         ? new ArrayList<>(jpaEntity.getEnemyIds())
@@ -92,6 +94,9 @@ public class PostgresSceneRepository implements SceneRepository {
                 .illustrationImageIds(jpaEntity.getIllustrationImageIds() != null
                         ? new ArrayList<>(jpaEntity.getIllustrationImageIds())
                         : new ArrayList<>())
+                .illustrationPlacements(jpaEntity.getIllustrationPlacements() != null
+                        ? new HashMap<>(jpaEntity.getIllustrationPlacements())
+                        : new HashMap<>())
                 .battlemaps(jpaEntity.getBattlemaps() != null
                         ? new ArrayList<>(jpaEntity.getBattlemaps())
                         : new ArrayList<>())
@@ -127,6 +132,7 @@ public class PostgresSceneRepository implements SceneRepository {
                 .combatDifficulty(scene.getCombatDifficulty())
                 .tactics(scene.getTactics())
                 .purpose(scene.getPurpose())
+                .guidedRole(scene.getGuidedRole())
                 .enemies(scene.getEnemies())
                 .enemyIds(scene.getEnemyIds() != null
                         ? new ArrayList<>(scene.getEnemyIds())
@@ -137,6 +143,9 @@ public class PostgresSceneRepository implements SceneRepository {
                 .illustrationImageIds(scene.getIllustrationImageIds() != null
                         ? new ArrayList<>(scene.getIllustrationImageIds())
                         : new ArrayList<>())
+                .illustrationPlacements(scene.getIllustrationPlacements() != null
+                        ? new HashMap<>(scene.getIllustrationPlacements())
+                        : new HashMap<>())
                 .battlemaps(scene.getBattlemaps() != null
                         ? new ArrayList<>(scene.getBattlemaps())
                         : new ArrayList<>())

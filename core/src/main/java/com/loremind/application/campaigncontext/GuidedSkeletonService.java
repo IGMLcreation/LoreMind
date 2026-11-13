@@ -2,6 +2,10 @@ package com.loremind.application.campaigncontext;
 
 import com.loremind.domain.campaigncontext.ports.ArcRepository;
 import com.loremind.domain.campaigncontext.ports.ChapterRepository;
+import com.loremind.domain.campaigncontext.ports.QuestRepository;
+import com.loremind.domain.campaigncontext.quest.NodeType;
+import com.loremind.domain.campaigncontext.quest.Quest;
+import com.loremind.domain.campaigncontext.quest.QuestNodeRef;
 import com.loremind.domain.campaigncontext.ports.SceneRepository;
 import com.loremind.domain.campaigncontext.structure.Arc;
 import com.loremind.domain.campaigncontext.structure.ArcType;
@@ -26,7 +30,10 @@ import java.util.Objects;
  * arc (existant ou nouveau) → chapitre → scènes typées, éventuellement reliées en chaîne.
  *
  * <p>Ne fait qu'ajouter : rien d'existant n'est modifié, à part l'ordre naturel (le nouvel
- * arc et le nouveau chapitre se placent à la suite). Transactionnel : tout ou rien.</p>
+ * arc et le nouveau chapitre se placent à la suite). Seule exception : le chapitre VIDE
+ * d'une campagne « à plat », créé d'office, peut être rempli au lieu d'être doublé.
+ * L'aventure peut aussi devenir une quête (arc de quêtes ou quête libre).
+ * Transactionnel : tout ou rien.</p>
  */
 @Service
 public class GuidedSkeletonService {
@@ -39,6 +46,8 @@ public class GuidedSkeletonService {
     private final SceneService sceneService;
     private final PlaythroughRepository playthroughRepository;
     private final ClockService clockService;
+    private final QuestService questService;
+    private final QuestRepository questRepository;
 
     public GuidedSkeletonService(ArcRepository arcRepository,
                                  ChapterRepository chapterRepository,
@@ -47,7 +56,9 @@ public class GuidedSkeletonService {
                                  ChapterService chapterService,
                                  SceneService sceneService,
                                  PlaythroughRepository playthroughRepository,
-                                 ClockService clockService) {
+                                 ClockService clockService,
+                                 QuestService questService,
+                                 QuestRepository questRepository) {
         this.arcRepository = arcRepository;
         this.chapterRepository = chapterRepository;
         this.sceneRepository = sceneRepository;
@@ -56,17 +67,26 @@ public class GuidedSkeletonService {
         this.sceneService = sceneService;
         this.playthroughRepository = playthroughRepository;
         this.clockService = clockService;
+        this.questService = questService;
+        this.questRepository = questRepository;
+    }
+
+    /** Où l'aventure a été rangée : son chapitre (ou conteneur de quête) et, le cas échéant, la quête. */
+    private record Placement(Chapter chapter, String questId) {
     }
 
     /**
      * @throws IllegalArgumentException squelette invalide (placement ambigu, chapitre ou scènes sans nom,
-     *                                  arc d'une autre campagne ou non linéaire)
+     *                                  arc d'une autre campagne ou du mauvais type)
      */
     @Transactional
     public GuidedSkeleton.Result create(String campaignId, GuidedSkeleton skeleton) {
         validate(skeleton);
-        String arcId = resolveArc(campaignId, skeleton);
-        Chapter chapter = createChapter(arcId, skeleton.chapter());
+        String method = GuidedKeys.normalize(skeleton.method());
+        Placement placement = isQuest(skeleton)
+                ? placeInQuest(campaignId, skeleton, method)
+                : placeInChapter(campaignId, skeleton, method);
+        Chapter chapter = placement.chapter();
 
         // Une scène sans nom est ignorée ; byIndex garde la position d'origine pour les liens.
         List<Scene> scenes = new ArrayList<>();
@@ -85,6 +105,7 @@ public class GuidedSkeletonService {
                     .choicesConsequences(blankToNull(spec.choicesConsequences()))
                     .gmSecretNotes(blankToNull(spec.gmSecretNotes()))
                     .enemies(blankToNull(spec.enemies()))
+                    .guidedRole(chapter.getGuidedMethod() == null ? null : GuidedKeys.normalize(spec.role()))
                     .chapterId(chapter.getId())
                     .order(order++)
                     .build());
@@ -100,7 +121,80 @@ public class GuidedSkeletonService {
         }
         int clocks = createClocks(campaignId, skeleton.clock());
 
-        return new GuidedSkeleton.Result(arcId, chapter.getId(), scenes.stream().map(Scene::getId).toList(), clocks);
+        return new GuidedSkeleton.Result(chapter.getArcId(), chapter.getId(),
+                scenes.stream().map(Scene::getId).toList(), clocks, placement.questId());
+    }
+
+    private static boolean isQuest(GuidedSkeleton skeleton) {
+        return Boolean.TRUE.equals(skeleton.asQuest());
+    }
+
+    /** Aventure rangée dans un chapitre : le chapitre vide désigné s'il est utilisable, sinon un nouveau. */
+    private Placement placeInChapter(String campaignId, GuidedSkeleton skeleton, String method) {
+        String arcId = resolveArc(campaignId, skeleton);
+        Chapter empty = emptyChapterToFill(arcId, skeleton.intoChapterId());
+        Chapter chapter = empty != null
+                ? fillChapter(empty, skeleton.chapter(), method)
+                : createChapter(arcId, skeleton.chapter(), method);
+        return new Placement(chapter, null);
+    }
+
+    /** Le chapitre désigné, s'il est bien dans l'arc et sans aucune scène ; sinon {@code null}. */
+    private Chapter emptyChapterToFill(String arcId, String chapterId) {
+        if (isBlank(chapterId)) return null;
+        return chapterRepository.findById(chapterId)
+                .filter(c -> arcId.equals(c.getArcId()))
+                .filter(c -> sceneRepository.findByChapterId(c.getId()).isEmpty())
+                .orElse(null);
+    }
+
+    private Chapter fillChapter(Chapter chapter, GuidedSkeleton.ChapterSpec spec, String method) {
+        chapter.setName(spec.name().trim());
+        chapter.setDescription(blankToNull(spec.description()));
+        chapter.setPlayerObjectives(blankToNull(spec.playerObjectives()));
+        chapter.setNarrativeStakes(blankToNull(spec.narrativeStakes()));
+        chapter.setGmNotes(blankToNull(spec.gmNotes()));
+        chapter.setGuidedMethod(method);
+        return chapterRepository.save(chapter);
+    }
+
+    /**
+     * Aventure rangée dans une quête : le texte du chapitre va sur la quête (c'est elle que le
+     * MJ lit), les scènes dans son chapitre-conteneur, qui garde la méthode.
+     */
+    private Placement placeInQuest(String campaignId, GuidedSkeleton skeleton, String method) {
+        String hubArcId = isBlank(skeleton.arcId()) ? null : resolveHubArc(campaignId, skeleton.arcId());
+        GuidedSkeleton.ChapterSpec spec = skeleton.chapter();
+        int order = questRepository.findByCampaignId(campaignId).stream()
+                .mapToInt(Quest::getOrder).max().orElse(0) + 1;
+        Quest quest = questService.createQuest(Quest.builder()
+                .campaignId(campaignId)
+                .arcId(hubArcId)
+                .name(spec.name().trim())
+                .description(blankToNull(spec.description()))
+                .playerObjectives(blankToNull(spec.playerObjectives()))
+                .narrativeStakes(blankToNull(spec.narrativeStakes()))
+                .gmNotes(blankToNull(spec.gmNotes()))
+                .order(order)
+                .build());
+        Chapter container = quest.getNodes().stream()
+                .filter(n -> n.nodeType() == NodeType.CHAPTER)
+                .map(QuestNodeRef::nodeId)
+                .findFirst()
+                .flatMap(chapterRepository::findById)
+                .orElseThrow(() -> new IllegalStateException("La quête créée n'a pas de conteneur de scènes."));
+        container.setGuidedMethod(method);
+        return new Placement(chapterRepository.save(container), quest.getId());
+    }
+
+    private String resolveHubArc(String campaignId, String arcId) {
+        Arc arc = arcRepository.findByCampaignId(campaignId).stream()
+                .filter(a -> arcId.equals(a.getId())).findFirst()
+                .orElseThrow(() -> new IllegalArgumentException("Arc introuvable dans cette campagne."));
+        if (arc.getType() != ArcType.HUB) {
+            throw new IllegalArgumentException("Une quête guidée se range dans un arc de quêtes.");
+        }
+        return arc.getId();
     }
 
     /**
@@ -150,7 +244,12 @@ public class GuidedSkeletonService {
         }
         boolean hasArc = !isBlank(skeleton.arcId());
         boolean hasNewArc = !isBlank(skeleton.newArcName());
-        if (hasArc == hasNewArc) {
+        if (isQuest(skeleton)) {
+            // Quête : arc de quêtes facultatif (absent = quête libre), jamais de nouvel arc.
+            if (hasNewArc) {
+                throw new IllegalArgumentException("Une quête guidée ne crée pas d'arc.");
+            }
+        } else if (hasArc == hasNewArc) {
             throw new IllegalArgumentException("Indiquer soit un arc existant, soit le nom d'un nouvel arc.");
         }
         if (skeleton.chapter() == null || isBlank(skeleton.chapter().name())) {
@@ -183,7 +282,7 @@ public class GuidedSkeletonService {
                 .build()).getId();
     }
 
-    private Chapter createChapter(String arcId, GuidedSkeleton.ChapterSpec spec) {
+    private Chapter createChapter(String arcId, GuidedSkeleton.ChapterSpec spec, String method) {
         int nextOrder = chapterRepository.findByArcId(arcId).stream()
                 .mapToInt(Chapter::getOrder).max().orElse(-1) + 1;
         return chapterService.createChapter(Chapter.builder()
@@ -192,6 +291,7 @@ public class GuidedSkeletonService {
                 .playerObjectives(blankToNull(spec.playerObjectives()))
                 .narrativeStakes(blankToNull(spec.narrativeStakes()))
                 .gmNotes(blankToNull(spec.gmNotes()))
+                .guidedMethod(method)
                 .arcId(arcId)
                 .order(nextOrder)
                 .build());

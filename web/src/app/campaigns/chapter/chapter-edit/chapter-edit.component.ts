@@ -14,14 +14,17 @@ import { EnemyService } from '../../../services/enemy.service';
 import { PageService } from '../../../services/page.service';
 import { LayoutService } from '../../../services/layout.service';
 import { PageTitleService } from '../../../services/page-title.service';
-import { Chapter } from '../../../services/campaign.model';
+import { Chapter, ImagePlacement } from '../../../services/campaign.model';
 import { Page } from '../../../services/page.model';
 import { loadCampaignTreeData, buildCampaignSidebarConfig } from '../../campaign-tree.helper';
 import { LoreLinkPickerComponent } from '../../../shared/lore-link-picker/lore-link-picker.component';
 import { AiChatDrawerComponent } from '../../../shared/ai-chat-drawer/ai-chat-drawer.component';
 import { ImageGalleryComponent } from '../../../shared/image-gallery/image-gallery.component';
+import { prunePlacements } from '../../../shared/image-placements/image-placement';
 import { IconPickerComponent } from '../../../shared/icon-picker/icon-picker.component';
 import { ExpandableSectionComponent } from '../../../shared/expandable-section/expandable-section.component';
+import { BlockAdderComponent } from '../../../shared/block-adder/block-adder.component';
+import { CHAPTER_BLOCKS, CHAPTER_BLOCK_LABELS, ChapterBlock, BlockChoice, BlockState, addableOf, choicesOf, filledOf, visibleOf } from '../../entity-blocks';
 import { CAMPAIGN_ICON_OPTIONS } from '../../campaign-icons';
 import { ConfirmDialogService } from '../../../shared/confirm-dialog/confirm-dialog.service';
 import { EntityAssistPanelComponent } from '../../../shared/entity-assist-panel/entity-assist-panel.component';
@@ -40,7 +43,7 @@ import { WritingReviewHintsComponent } from '../../../shared/writing-review/writ
 @Component({
     selector: 'app-chapter-edit',
     imports: [
-    ReactiveFormsModule,
+    ReactiveFormsModule, BlockAdderComponent,
     LucideAngularModule,
     LoreLinkPickerComponent,
     AiChatDrawerComponent,
@@ -98,6 +101,8 @@ export class ChapterEditComponent implements OnInit {
   loreId: string | null = null;
   relatedPageIds: string[] = [];
   illustrationImageIds: string[] = [];
+  /** Placement choisi pour certaines illustrations dans le livret PDF (bind sur app-image-placements). */
+  illustrationPlacements: Record<string, ImagePlacement> = {};
 
   // ─────────────── État « rempli » par section (pastille de l'en-tête) ───────────────
   // Seul le titre est requis ; ces getters signalent ce qui contient déjà du contenu.
@@ -108,6 +113,36 @@ export class ChapterEditComponent implements OnInit {
     return !!(v.playerObjectives || v.narrativeStakes);
   }
   get loreFilled(): boolean { return this.relatedPageIds.length > 0; }
+
+  // ─────────────── Noyau + rubriques (voir campaigns/entity-blocks.ts) ───────────────
+  // Le noyau est toujours affiché ; une rubrique ne l'est que si elle a du contenu ou si
+  // l'auteur l'a demandée. Les autres attendent dans « Ajouter une rubrique ».
+  readonly blocks = new BlockState<ChapterBlock>();
+
+  private get filledBlocks(): ChapterBlock[] {
+    return filledOf<ChapterBlock>({
+      gmNotes: this.gmNotesFilled,
+      illustrations: this.illustrationsFilled,
+      lore: this.loreFilled,
+      icon: !!this.selectedIcon
+    });
+  }
+
+  get visibleBlocks(): ChapterBlock[] {
+    return visibleOf(CHAPTER_BLOCKS, [], this.blocks.shownBlocks, this.filledBlocks);
+  }
+
+  get addableBlocks(): BlockChoice[] {
+    return choicesOf(addableOf<ChapterBlock>(CHAPTER_BLOCKS, this.visibleBlocks, this.loreId ? [] : ['lore']), CHAPTER_BLOCK_LABELS);
+  }
+
+  shows(block: ChapterBlock): boolean {
+    return this.visibleBlocks.includes(block);
+  }
+
+  addBlock(id: string): void {
+    this.blocks.add(id as ChapterBlock);
+  }
 
   constructor(
     private fb: FormBuilder,
@@ -176,6 +211,7 @@ export class ChapterEditComponent implements OnInit {
       this.relatedPageIds = [...(chapter.relatedPageIds ?? [])];
       this.selectedIcon = chapter.icon ?? null;
       this.illustrationImageIds = [...(chapter.illustrationImageIds ?? [])];
+      this.illustrationPlacements = { ...(chapter.illustrationPlacements ?? {}) };
 
       this.form.patchValue({
         name:             chapter.name,
@@ -184,6 +220,9 @@ export class ChapterEditComponent implements OnInit {
         playerObjectives: chapter.playerObjectives ?? '',
         narrativeStakes:  chapter.narrativeStakes ?? ''
       });
+
+      // Ce qui a déjà du contenu reste affiché pendant toute l'édition, même une fois vidé.
+      this.blocks.reset(this.filledBlocks);
 
       this.layoutService.show(buildCampaignSidebarConfig(campaign, allCampaigns, treeData, this.campaignId, this.translate));
     });
@@ -201,6 +240,7 @@ export class ChapterEditComponent implements OnInit {
       narrativeStakes:  this.form.value.narrativeStakes,
       relatedPageIds:   this.relatedPageIds,
       illustrationImageIds: this.illustrationImageIds,
+      illustrationPlacements: prunePlacements(this.illustrationPlacements, this.illustrationImageIds),
       icon:             this.selectedIcon
     }).subscribe({
       next: () => this.router.navigate(['/campaigns', this.campaignId, 'arcs', this.arcId, 'chapters', this.chapterId]),

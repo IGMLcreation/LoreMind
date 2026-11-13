@@ -23,7 +23,9 @@ import java.util.NoSuchElementException;
  * <p>
  * Options (toutes facultatives, defaut = livret MJ complet en A4) :
  * {@code edition=gm|player}, {@code format=A4|A5|LETTER}, {@code print=true} (sans aplats),
- * {@code sections=NARRATIVE,QUESTS,NPCS,ENEMIES,TABLES,LORE}, {@code lore=ALL|LINKED}.
+ * {@code sections=NARRATIVE,QUESTS,NPCS,ENEMIES,TABLES,LORE}, {@code lore=ALL|LINKED},
+ * {@code theme=classic|parchment} (habillage ; classique par defaut), {@code shortNames=false}
+ * (renvois automatiques : ne plus reconnaitre le premier mot du nom des PNJ, noms complets seulement).
  */
 @RestController
 @RequestMapping("/api/campaigns/{campaignId}/pdf-export")
@@ -41,8 +43,10 @@ public class PdfExportController {
                                          @RequestParam(required = false) String format,
                                          @RequestParam(required = false) Boolean print,
                                          @RequestParam(required = false) String sections,
-                                         @RequestParam(required = false) String lore) {
-        PdfExportOptions options = PdfExportOptions.parse(edition, format, print, sections, lore);
+                                         @RequestParam(required = false) String lore,
+                                         @RequestParam(required = false) String theme,
+                                         @RequestParam(required = false) Boolean shortNames) {
+        PdfExportOptions options = PdfExportOptions.parse(edition, format, print, sections, lore, theme, shortNames);
         byte[] pdf;
         String name;
         try {

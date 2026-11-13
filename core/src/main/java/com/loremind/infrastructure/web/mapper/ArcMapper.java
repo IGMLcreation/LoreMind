@@ -1,5 +1,6 @@
 package com.loremind.infrastructure.web.mapper;
 
+import com.loremind.domain.campaigncontext.structure.ImagePlacement;
 import com.loremind.domain.campaigncontext.structure.Arc;
 import com.loremind.domain.campaigncontext.structure.ArcType;
 import com.loremind.infrastructure.web.dto.campaigncontext.ArcDTO;
@@ -36,6 +37,8 @@ public class ArcMapper {
         dto.setHooks(arc.getHooks());
         dto.setRelatedPageIds(copyList(arc.getRelatedPageIds()));
         dto.setIllustrationImageIds(copyList(arc.getIllustrationImageIds()));
+        dto.setIllustrationPlacements(ImagePlacement.sanitize(arc.getIllustrationPlacements(),
+                arc.getIllustrationImageIds()));
         return dto;
     }
 
@@ -61,6 +64,8 @@ public class ArcMapper {
                 .hooks(dto.getHooks())
                 .relatedPageIds(copyList(dto.getRelatedPageIds()))
                 .illustrationImageIds(copyList(dto.getIllustrationImageIds()))
+                .illustrationPlacements(ImagePlacement.sanitize(dto.getIllustrationPlacements(),
+                        dto.getIllustrationImageIds()))
                 .build();
     }
 

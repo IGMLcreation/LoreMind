@@ -6,7 +6,7 @@ import { CampaignSidebarService } from '../../../services/campaign-sidebar.servi
 import { ActivatedRoute } from '@angular/router';
 import { FormsModule } from '@angular/forms';
 import { CdkDropList, CdkDrag, CdkDragDrop, moveItemInArray } from '@angular/cdk/drag-drop';
-import { LucideAngularModule, Swords, Plus, Globe, Pencil, Trash2, Dices, Drama, Check, Play, Upload, Sparkles, Download, FileText, ChevronDown, ChevronRight, X, Network } from 'lucide-angular';
+import { LucideAngularModule, BookOpen, Swords, Plus, Globe, Pencil, Trash2, Dices, Drama, Check, Play, Upload, Sparkles, Download, FileText, ChevronDown, ChevronRight, X, Network, GraduationCap } from 'lucide-angular';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { Router, RouterLink } from '@angular/router';
 import { forkJoin, of, Observable } from 'rxjs';
@@ -25,7 +25,7 @@ import { Session } from '../../../services/session.model';
 import { Npc } from '../../../services/npc.model';
 import { LayoutService } from '../../../services/layout.service';
 import { PageTitleService } from '../../../services/page-title.service';
-import { Campaign, Arc } from '../../../services/campaign.model';
+import { Campaign, Arc, Chapter } from '../../../services/campaign.model';
 import { Lore } from '../../../services/lore.model';
 import { loadCampaignTreeData, buildCampaignSidebarConfig, CampaignTreeData } from '../../campaign-tree.helper';
 import { ConfirmDialogService } from '../../../shared/confirm-dialog/confirm-dialog.service';
@@ -37,7 +37,7 @@ import { CampaignPlayBlockComponent } from '../campaign-play-block/campaign-play
 import { FoundryExportDialogComponent } from '../foundry-export-dialog/foundry-export-dialog.component';
 import { PdfExportDialogComponent } from '../pdf-export-dialog/pdf-export-dialog.component';
 import { downloadBlob, safeFileName } from '../../../shared/download.util';
-import { flatContainer } from '../../flat-structure';
+import { flatContainer, implicitArc } from '../../flat-structure';
 
 @Component({
     selector: 'app-campaign-detail',
@@ -46,6 +46,7 @@ import { flatContainer } from '../../flat-structure';
     styleUrls: ['./campaign-detail.component.scss']
 })
 export class CampaignDetailComponent implements OnInit, OnDestroy {
+  readonly BookOpen = BookOpen;
   readonly Swords = Swords;
   readonly Plus = Plus;
   readonly Globe = Globe;
@@ -63,6 +64,7 @@ export class CampaignDetailComponent implements OnInit, OnDestroy {
   readonly ChevronRight = ChevronRight;
   readonly X = X;
   readonly Network = Network;
+  readonly GraduationCap = GraduationCap;
 
   /** Export Foundry en cours (anti double-clic). */
   exportingFoundry = false;
@@ -214,6 +216,10 @@ export class CampaignDetailComponent implements OnInit, OnDestroy {
     this.arcs = [...treeData.arcs].sort(byOrder).filter(a => a.type !== 'SYSTEM');
     this.chapterCountByArc = this.computeChapterCounts(treeData);
     this.flatMode = !!flatContainer(this.arcs, treeData.chaptersByArc);
+    this.implicitArc = this.flatMode ? null : implicitArc(this.arcs);
+    this.adventures = [...(this.implicitArc ? treeData.chaptersByArc[this.implicitArc.id!] ?? [] : [])]
+      .sort(byOrder)
+      .map(chapter => ({ chapter, scenes: (treeData.scenesByChapter[chapter.id!] ?? []).length }));
     this.showLayout(allCampaigns, treeData);
     this.pageTitleService.set(campaign.name);
     this.openEditFromQueryParam();
@@ -342,6 +348,12 @@ export class CampaignDetailComponent implements OnInit, OnDestroy {
     this.router.navigate(['/campaigns', this.campaign.id, 'arcs', 'create']);
   }
 
+  /** Quête annexe : une quête libre (hors arc), créée depuis l'accueil. */
+  createSideQuest(): void {
+    if (!this.campaign) return;
+    this.router.navigate(['/campaigns', this.campaign.id, 'quests', 'create']);
+  }
+
   // ─────────────── Ajout rapide d'une scène (conteneur par défaut) ───────────────
   // Niveau 0 : on ne force plus à créer un arc puis un chapitre avant de poser une
   // scène. Si la campagne n'a pas encore de structure, on provisionne un
@@ -355,6 +367,23 @@ export class CampaignDetailComponent implements OnInit, OnDestroy {
    * scènes vivent dans le volet. Dès qu'il y a du contenu écrit, la structure reste visible.
    */
   flatMode = false;
+
+  /**
+   * Arc créé d'office, seul et vide (cf. `implicitArc`) : on ne montre pas sa carte, mais
+   * directement ses chapitres — les aventures de la campagne.
+   */
+  implicitArc: Arc | null = null;
+  adventures: { chapter: Chapter; scenes: number }[] = [];
+
+  createAdventure(): void {
+    if (!this.campaign || !this.implicitArc) return;
+    this.router.navigate(['/campaigns', this.campaign.id, 'arcs', this.implicitArc.id, 'chapters', 'create']);
+  }
+
+  openAdventure(chapter: Chapter): void {
+    if (!this.campaign) return;
+    this.router.navigate(['/campaigns', this.campaign.id, 'arcs', chapter.arcId, 'chapters', chapter.id]);
+  }
 
   get showQuickAddScene(): boolean {
     if (this.arcs.length === 0) return true;

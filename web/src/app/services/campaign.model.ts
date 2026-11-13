@@ -47,6 +47,13 @@ export type Prerequisite =
     | { kind: 'SESSION_REACHED'; minSessionNumber: number }
     | { kind: 'FLAG_SET'; flagName: string };
 
+/**
+ * Placement d'une illustration dans le livret PDF (thème Parchemin), choisi image par image
+ * dans la galerie d'un arc, d'un chapitre ou d'une quête. Miroir de `ImagePlacement` du core.
+ * `AUTO` = règles par défaut (rien n'est stocké).
+ */
+export type ImagePlacement = 'AUTO' | 'IN_TEXT' | 'BANNER' | 'FULL_PAGE' | 'FADE_BOTTOM' | 'FADE_TOP';
+
 export interface Arc {
   id?: string;
   name: string;
@@ -77,6 +84,8 @@ export interface Arc {
 
   /** IDs des images (Shared Kernel) illustrant cet arc (ambiance). */
   illustrationImageIds?: string[];
+  /** Placement choisi pour certaines illustrations dans le livret PDF (id d'image → placement). */
+  illustrationPlacements?: Record<string, ImagePlacement>;
 }
 
 // Payload pour la création d'un Arc (pas d'id)
@@ -100,6 +109,8 @@ export interface ArcCreate {
 
   relatedPageIds?: string[];
   illustrationImageIds?: string[];
+  /** Placement choisi pour certaines illustrations dans le livret PDF (id d'image → placement). */
+  illustrationPlacements?: Record<string, ImagePlacement>;
 }
 
 /** Type de nœud narratif référencé par une quête (miroir Java NodeType). */
@@ -143,6 +154,8 @@ export interface Quest {
 
   relatedPageIds?: string[];
   illustrationImageIds?: string[];
+  /** Placement choisi pour certaines illustrations dans le livret PDF (id d'image → placement). */
+  illustrationPlacements?: Record<string, ImagePlacement>;
 }
 
 export interface QuestCreate {
@@ -159,6 +172,8 @@ export interface QuestCreate {
   narrativeStakes?: string;
   relatedPageIds?: string[];
   illustrationImageIds?: string[];
+  /** Placement choisi pour certaines illustrations dans le livret PDF (id d'image → placement). */
+  illustrationPlacements?: Record<string, ImagePlacement>;
 }
 
 export interface Chapter {
@@ -174,8 +189,16 @@ export interface Chapter {
   playerObjectives?: string;
   narrativeStakes?: string;
 
+  /**
+   * Méthode guidée suivie par le chapitre (« five-room »…). Lecture seule : se change par
+   * `GuidedSkeletonService.setChapterMethod`, jamais par la mise à jour du chapitre.
+   */
+  guidedMethod?: string | null;
+
   relatedPageIds?: string[];
   illustrationImageIds?: string[];
+  /** Placement choisi pour certaines illustrations dans le livret PDF (id d'image → placement). */
+  illustrationPlacements?: Record<string, ImagePlacement>;
 }
 
 export interface ChapterCreate {
@@ -191,6 +214,8 @@ export interface ChapterCreate {
 
   relatedPageIds?: string[];
   illustrationImageIds?: string[];
+  /** Placement choisi pour certaines illustrations dans le livret PDF (id d'image → placement). */
+  illustrationPlacements?: Record<string, ImagePlacement>;
 }
 
 /**
@@ -297,6 +322,12 @@ export interface Scene {
   /** Type narratif du nœud (Niveau 2). Absent => GENERIC. */
   type?: SceneType;
 
+  /**
+   * Rôle dans la méthode guidée du chapitre (« room3 », « conclusion »…). Lecture seule :
+   * se change par `GuidedSkeletonService.setSceneRole`, jamais par la mise à jour de la scène.
+   */
+  guidedRole?: string | null;
+
   // Champs narratifs enrichis
   location?: string;
   timing?: string;
@@ -316,6 +347,8 @@ export interface Scene {
 
   relatedPageIds?: string[];
   illustrationImageIds?: string[];
+  /** Placement choisi pour certaines illustrations dans le livret PDF (id d'image → placement). */
+  illustrationPlacements?: Record<string, ImagePlacement>;
 
   /**
    * Battlemaps Foundry : variantes étiquetées (Jour/Nuit, étages…), chacune =
@@ -363,6 +396,8 @@ export interface SceneCreate {
 
   relatedPageIds?: string[];
   illustrationImageIds?: string[];
+  /** Placement choisi pour certaines illustrations dans le livret PDF (id d'image → placement). */
+  illustrationPlacements?: Record<string, ImagePlacement>;
   battlemaps?: SceneBattlemap[];
   graphX?: number;
   graphY?: number;

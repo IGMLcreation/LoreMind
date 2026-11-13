@@ -114,7 +114,7 @@ public class CampaignReadinessService {
         if (totalScenes == 0 && !anyQuestHasNodes(quests)) {
             gaps.add(new ReadinessGap(ReadinessEntityType.CAMPAIGN, campaignId, campaignName,
                     "CAMP-001-NO-CONTENT",
-                    "Campagne vide : ajoutez un arc avec une scène, ou créez une quête, pour commencer à jouer.",
+                    "Campagne vide : ajoutez une scène ou une aventure pour commencer à jouer.",
                     ReadinessSeverity.BLOCKING, null, null));
         }
 
@@ -146,9 +146,11 @@ public class CampaignReadinessService {
             chapterIds.add(chapter.getId());
             List<Scene> scenes = sceneRepository.findByChapterId(chapter.getId());
             if (scenes.isEmpty()) {
+                // Arc SYSTEM : ses chapitres sont les espaces de scènes des quêtes annexes.
+                String kind = arc.getType() == ArcType.SYSTEM ? "Quête annexe" : "Aventure";
                 gaps.add(new ReadinessGap(ReadinessEntityType.CHAPTER, chapter.getId(),
-                        labelOr(chapter.getName(), "Chapitre"), "CHAP-001-NO-SCENE",
-                        "Chapitre vide : ajoutez au moins une scène pour pouvoir le jouer.",
+                        labelOr(chapter.getName(), kind), "CHAP-001-NO-SCENE",
+                        kind + " vide : ajoutez au moins une scène pour pouvoir la jouer.",
                         ReadinessSeverity.BLOCKING, arc.getId(), chapter.getId()));
             }
             Set<String> chapterSceneIds = scenes.stream()
@@ -163,9 +165,8 @@ public class CampaignReadinessService {
     }
 
     private ReadinessGap emptyArcGap(Arc arc) {
-        String msg = arc.getType() == ArcType.HUB
-                ? "Arc vide : ajoutez une quête (ou un chapitre), ou supprimez-le."
-                : "Arc vide : ajoutez un chapitre, ou supprimez-le.";
+        // Même mot pour l'auteur, que l'arc soit linéaire ou à ordre libre (HUB) : une aventure.
+        String msg = "Arc vide : ajoutez une aventure, ou supprimez-le.";
         return new ReadinessGap(ReadinessEntityType.ARC, arc.getId(), labelOr(arc.getName(), "Arc"),
                 "ARC-001-EMPTY", msg, ReadinessSeverity.BLOCKING, arc.getId(), null);
     }
@@ -204,7 +205,7 @@ public class CampaignReadinessService {
         if (invalid) {
             gaps.add(sceneGap(scene, arcId, chapterId, "SCENE-010-BRANCH-INVALID",
                     "Branche cassée : une sortie de « " + labelOr(scene.getName(), SCENE_FALLBACK_NAME)
-                            + " » pointe dans le vide, hors du chapitre, ou sur elle-même.",
+                            + " » pointe dans le vide, hors de l'aventure, ou sur elle-même.",
                     ReadinessSeverity.BLOCKING));
         }
     }
@@ -274,20 +275,24 @@ public class CampaignReadinessService {
 
     private void checkQuest(Quest quest, Set<String> allChapterIds, Set<String> allSceneIds,
                             Set<String> questIds, List<ReadinessGap> gaps) {
-        String name = labelOr(quest.getName(), "Quête");
+        // Rattachée à un arc (HUB, « à ordre libre ») : c'est une aventure de cet arc pour
+        // l'auteur. Sans arc : une quête annexe.
+        boolean adventure = !isBlank(quest.getArcId());
+        String name = labelOr(quest.getName(), adventure ? "Aventure" : "Quête annexe");
 
         // QUEST-001 — quête sans nœud ; sinon QUEST-010 — nœud pointant dans le vide.
         if (quest.getNodes() == null || quest.getNodes().isEmpty()) {
             gaps.add(questGap(quest, "QUEST-001-NO-NODES",
-                    "Quête sans contenu : ajoutez au moins un chapitre ou une scène à « " + name + " »."));
+                    (adventure ? "Aventure" : "Quête annexe")
+                            + " sans contenu : ajoutez au moins une scène à « " + name + " »."));
         } else if (quest.getNodes().stream().anyMatch(n ->
                 n.nodeType() == null
                         || isBlank(n.nodeId())
                         || (n.nodeType() == NodeType.CHAPTER && !allChapterIds.contains(n.nodeId()))
                         || (n.nodeType() == NodeType.SCENE && !allSceneIds.contains(n.nodeId())))) {
             gaps.add(questGap(quest, "QUEST-010-NODE-REF-BROKEN",
-                    "Nœud de quête cassé : dans « " + name
-                            + " », un chapitre ou une scène référencé n'existe plus."));
+                    "Lien cassé : dans « " + name
+                            + " », une aventure ou une scène référencée n'existe plus."));
         }
 
         // CAMP-010 — prérequis QuestCompleted pointant une quête disparue.
@@ -297,7 +302,7 @@ public class CampaignReadinessService {
                 .anyMatch(qid -> isBlank(qid) || !questIds.contains(qid))) {
             gaps.add(questGap(quest, "CAMP-010-DANGLING-QUEST-PREREQ",
                     "Prérequis cassé : « " + name
-                            + " » dépend d'une quête qui n'existe plus. Corrigez la condition de déblocage."));
+                            + " » dépend d'une aventure ou d'une quête qui n'existe plus. Corrigez la condition de déblocage."));
         }
     }
 
@@ -331,7 +336,7 @@ public class CampaignReadinessService {
 
     private ReadinessGap questGap(Quest quest, String ruleId, String message) {
         return new ReadinessGap(ReadinessEntityType.QUEST, quest.getId(),
-                labelOr(quest.getName(), "Quête"), ruleId, message, ReadinessSeverity.BLOCKING, null, null);
+                labelOr(quest.getName(), isBlank(quest.getArcId()) ? "Quête annexe" : "Aventure"), ruleId, message, ReadinessSeverity.BLOCKING, null, null);
     }
 
     private static int severityRank(ReadinessSeverity severity) {

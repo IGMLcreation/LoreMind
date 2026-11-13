@@ -1,5 +1,6 @@
 package com.loremind.infrastructure.web.mapper;
 
+import com.loremind.domain.campaigncontext.structure.ImagePlacement;
 import com.loremind.domain.campaigncontext.structure.LinkType;
 import com.loremind.domain.campaigncontext.structure.Room;
 import com.loremind.domain.campaigncontext.structure.RoomBranch;
@@ -45,6 +46,7 @@ public class SceneMapper {
         dto.setCombatDifficulty(scene.getCombatDifficulty());
         dto.setTactics(scene.getTactics());
         dto.setPurpose(scene.getPurpose());
+        dto.setGuidedRole(scene.getGuidedRole());
         dto.setEnemies(scene.getEnemies());
         dto.setEnemyIds(scene.getEnemyIds() != null
                 ? new ArrayList<>(scene.getEnemyIds())
@@ -55,6 +57,8 @@ public class SceneMapper {
         dto.setIllustrationImageIds(scene.getIllustrationImageIds() != null
                 ? new ArrayList<>(scene.getIllustrationImageIds())
                 : new ArrayList<>());
+        dto.setIllustrationPlacements(ImagePlacement.sanitize(scene.getIllustrationPlacements(),
+                scene.getIllustrationImageIds()));
         dto.setBattlemaps(toBattlemapDTOs(scene.getBattlemaps()));
         dto.setGraphX(scene.getGraphX());
         dto.setGraphY(scene.getGraphY());
@@ -95,6 +99,8 @@ public class SceneMapper {
                 .illustrationImageIds(dto.getIllustrationImageIds() != null
                         ? new ArrayList<>(dto.getIllustrationImageIds())
                         : new ArrayList<>())
+                .illustrationPlacements(ImagePlacement.sanitize(dto.getIllustrationPlacements(),
+                        dto.getIllustrationImageIds()))
                 .battlemaps(toBattlemapDomain(dto.getBattlemaps()))
                 .graphX(dto.getGraphX())
                 .graphY(dto.getGraphY())

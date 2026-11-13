@@ -13,9 +13,20 @@ import java.util.Set;
  * @param printFriendly vrai = sans aplats de couleur (économie d'encre)
  * @param sections      parties incluses
  * @param loreScope     pages de lore incluses (si la partie Lore est demandée)
+ * @param theme         habillage du livret (classique par défaut)
+ * @param shortNameRefs vrai (défaut) = les renvois automatiques vers les fiches citées dans le
+ *                      texte reconnaissent aussi le premier mot du nom d'un PNJ (« Maëlis » pour
+ *                      « Maëlis la Discrète ») ; faux = noms complets seulement, pour écarter
+ *                      tout risque d'homonymie
  */
 public record PdfExportOptions(boolean gmContent, PageFormat format, boolean printFriendly,
-                               Set<Section> sections, LoreScope loreScope) {
+                               Set<Section> sections, LoreScope loreScope, Theme theme, boolean shortNameRefs) {
+
+    /**
+     * Habillage du livret. CLASSIC : la mise en page historique. PARCHMENT : rendu « livre de
+     * jeu de rôle » (fond parchemin, titres à capitales, encadrés et fiches façon supplément).
+     */
+    public enum Theme { CLASSIC, PARCHMENT }
 
     /**
      * Parties du livret qu'on peut inclure ou non. APPENDIX = annexes MJ (revelations et
@@ -74,6 +85,27 @@ public record PdfExportOptions(boolean gmContent, PageFormat format, boolean pri
         sections = sections == null || sections.isEmpty()
                 ? EnumSet.allOf(Section.class) : EnumSet.copyOf(sections);
         loreScope = loreScope != null ? loreScope : LoreScope.ALL;
+        theme = theme != null ? theme : Theme.CLASSIC;
+    }
+
+    /** Options au thème classique, noms courts de PNJ reconnus (signature historique). */
+    public PdfExportOptions(boolean gmContent, PageFormat format, boolean printFriendly,
+                            Set<Section> sections, LoreScope loreScope) {
+        this(gmContent, format, printFriendly, sections, loreScope, Theme.CLASSIC, true);
+    }
+
+    /** Mêmes options, avec ou sans repérage des noms courts de PNJ. */
+    public PdfExportOptions withShortNameRefs(boolean enabled) {
+        return new PdfExportOptions(gmContent, format, printFriendly, sections, loreScope, theme, enabled);
+    }
+
+    public boolean parchment() {
+        return theme == Theme.PARCHMENT;
+    }
+
+    /** Fond parchemin dessiné sous les pages : jamais en mode impression (économie d'encre). */
+    public boolean parchmentBackground() {
+        return parchment() && !printFriendly;
     }
 
     /** Livret MJ complet en A4 : le comportement historique de l'export. */
@@ -91,6 +123,18 @@ public record PdfExportOptions(boolean gmContent, PageFormat format, boolean pri
      */
     public static PdfExportOptions parse(String edition, String format, Boolean print,
                                          String sections, String lore) {
+        return parse(edition, format, print, sections, lore, null);
+    }
+
+    /** Comme {@link #parse(String, String, Boolean, String, String)}, avec le thème ({@code classic|parchment}). */
+    public static PdfExportOptions parse(String edition, String format, Boolean print,
+                                         String sections, String lore, String theme) {
+        return parse(edition, format, print, sections, lore, theme, null);
+    }
+
+    /** Toutes les options de la requête ; {@code shortNames=false} : sans les noms courts de PNJ. */
+    public static PdfExportOptions parse(String edition, String format, Boolean print,
+                                         String sections, String lore, String theme, Boolean shortNames) {
         boolean gm = !"player".equalsIgnoreCase(trim(edition));
         PageFormat pf = enumOrNull(PageFormat.class, format);
         LoreScope scope = enumOrNull(LoreScope.class, lore);
@@ -101,7 +145,8 @@ public record PdfExportOptions(boolean gmContent, PageFormat format, boolean pri
                 if (sec != null) set.add(sec);
             }
         }
-        return new PdfExportOptions(gm, pf, Boolean.TRUE.equals(print), set, scope);
+        return new PdfExportOptions(gm, pf, Boolean.TRUE.equals(print), set, scope, enumOrNull(Theme.class, theme),
+                !Boolean.FALSE.equals(shortNames));
     }
 
     private static String trim(String s) {

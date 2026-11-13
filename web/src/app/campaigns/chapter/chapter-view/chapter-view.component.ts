@@ -4,7 +4,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterModule } from '@angular/router';
 import { forkJoin, of } from 'rxjs';
 import { switchMap } from 'rxjs/operators';
-import { LucideAngularModule, Pencil, Network, Trash2 } from 'lucide-angular';
+import { LucideAngularModule, Pencil, Network, Trash2, GraduationCap } from 'lucide-angular';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { resolveCampaignIcon } from '../../campaign-icons';
 import { CampaignService } from '../../../services/campaign.service';
@@ -14,11 +14,12 @@ import { EnemyService } from '../../../services/enemy.service';
 import { PageService } from '../../../services/page.service';
 import { LayoutService } from '../../../services/layout.service';
 import { PageTitleService } from '../../../services/page-title.service';
-import { Chapter } from '../../../services/campaign.model';
+import { Chapter, Scene } from '../../../services/campaign.model';
 import { Page } from '../../../services/page.model';
 import { loadCampaignTreeData, buildCampaignSidebarConfig } from '../../campaign-tree.helper';
 import { ImageGalleryComponent } from '../../../shared/image-gallery/image-gallery.component';
 import { ConfirmDialogService } from '../../../shared/confirm-dialog/confirm-dialog.service';
+import { GuidedStructureComponent } from '../../guided/guided-structure/guided-structure.component';
 
 /**
  * Écran de consultation d'un Chapitre (lecture seule).
@@ -26,7 +27,7 @@ import { ConfirmDialogService } from '../../../shared/confirm-dialog/confirm-dia
  */
 @Component({
     selector: 'app-chapter-view',
-    imports: [RouterModule, LucideAngularModule, ImageGalleryComponent, TranslatePipe],
+    imports: [RouterModule, LucideAngularModule, ImageGalleryComponent, TranslatePipe, GuidedStructureComponent],
     templateUrl: './chapter-view.component.html',
     styleUrls: ['./chapter-view.component.scss']
 })
@@ -34,12 +35,17 @@ export class ChapterViewComponent implements OnInit {
   readonly Pencil = Pencil;
   readonly Network = Network;
   readonly Trash2 = Trash2;
+  readonly GraduationCap = GraduationCap;
   readonly resolveCampaignIcon = resolveCampaignIcon;
 
   campaignId = '';
   arcId = '';
   chapterId = '';
   chapter: Chapter | null = null;
+  /** Scènes du chapitre : la structure de sa méthode guidée dit laquelle tient quel rôle. */
+  scenes: Scene[] = [];
+  /** Méthode conseillée par la relecture (`?method=`), proposée si le chapitre n'en suit aucune. */
+  suggestedMethod: string | null = null;
 
   loreId: string | null = null;
   availablePages: Page[] = [];
@@ -70,9 +76,15 @@ export class ChapterViewComponent implements OnInit {
         this.campaignId = newCampaignId;
         this.arcId = newArcId;
         this.chapterId = newChapterId;
+        this.suggestedMethod = this.route.snapshot.queryParamMap.get('method');
         this.load();
       }
     });
+  }
+
+  /** Méthode, rôle ou scène modifiés depuis la structure : on recharge le chapitre et l'arbre. */
+  reload(): void {
+    this.load();
   }
 
   private load(): void {
@@ -89,6 +101,7 @@ export class ChapterViewComponent implements OnInit {
       })
     ).subscribe(({ campaign, allCampaigns, chapter, treeData, pages, loreId }) => {
       this.chapter = chapter;
+      this.scenes = treeData.scenesByChapter[this.chapterId] ?? [];
       this.loreId = loreId;
       this.availablePages = pages;
       this.pageTitleService.set(chapter.name);
@@ -106,6 +119,11 @@ export class ChapterViewComponent implements OnInit {
     this.router.navigate([
       '/campaigns', this.campaignId, 'arcs', this.arcId, 'chapters', this.chapterId, 'edit'
     ]);
+  }
+
+  /** Entraînement aux règles, avec les scènes de cette aventure déjà cochées. */
+  openRuleTraining(): void {
+    this.router.navigate(['/campaigns', this.campaignId, 'rule-training'], { queryParams: { chapterId: this.chapterId } });
   }
 
   openGraph(): void {

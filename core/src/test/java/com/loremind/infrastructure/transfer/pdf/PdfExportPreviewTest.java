@@ -18,12 +18,6 @@ import com.loremind.infrastructure.persistence.entity.*;
 import com.loremind.infrastructure.persistence.jpa.*;
 import org.junit.jupiter.api.Test;
 
-import javax.imageio.ImageIO;
-import java.awt.*;
-import java.awt.image.BufferedImage;
-import java.io.ByteArrayInputStream;
-import java.io.ByteArrayOutputStream;
-import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
@@ -61,8 +55,36 @@ class PdfExportPreviewTest {
             Ne pas révéler le vrai nom du Maître de Jais avant l'acte III ; toute divination \
             renvoie une image brouillée et un goût de cendre.""";
 
-    @Test
-    void dumpPreviewPdf() throws Exception {
+    /** Legendes SIMULEES (cf. {@link #demoService()}) : absentes du modele de donnees actuel. */
+    private static final Map<String, String> DEMO_CAPTIONS = Map.of(
+            "400", "La Tour de Jais, vue des remparts de Valfroide",
+            "402", "Les Gués noyés, au petit matin",
+            "403", "Valfroide, un soir de foire",
+            "404", "Le Chaudron Fêlé",
+            "405", "Les masques de suie",
+            "407", "Le seuil de la crypte",
+            "408", "Le vieux moulin");
+
+    /** Service branche sur la campagne de demonstration (id « 1 »), tout en mocks Mockito. */
+    static PdfExportService demoService() throws Exception {
+        return demoService(false, false);
+    }
+
+    /**
+     * Variante « illustrations fondues » : deux images de plus, et les placements choisis par
+     * l'auteur (champ {@code illustrationPlacements} de l'arc et du chapitre) — le bandeau de
+     * l'acte II fondu en ouverture, une image fondue en bas de la derniere page du chapitre
+     * « La foire d'automne », une autre en bas de la derniere page de l'acte II.
+     */
+    static PdfExportService demoService(boolean fades) throws Exception {
+        return demoService(fades, fades);
+    }
+
+    /**
+     * @param fades      vrai : les deux images supplementaires sont dans la campagne
+     * @param placements vrai : leurs placements « fondus » sont renseignes (faux = temoin, placement automatique)
+     */
+    static PdfExportService demoService(boolean fades, boolean placements) throws Exception {
         var campaignRepo = mock(CampaignJpaRepository.class);
         var arcRepo = mock(ArcJpaRepository.class);
         var chapterRepo = mock(ChapterJpaRepository.class);
@@ -114,6 +136,8 @@ class PdfExportPreviewTest {
                 ArcJpaEntity.builder().id(101L).campaignId(1L).order(1).name("Acte II — Sous les Gués")
                         .description("Les indices convergent vers les ruines noyées de l'ancien champ de bataille.")
                         .stakes("Récupérer le troisième sceau avant les émissaires des Profondeurs.")
+                        .illustrationImageIds(fades ? List.of("402", "414") : List.of("402"))
+                        .illustrationPlacements(placements ? Map.of("402", "FADE_TOP", "414", "FADE_BOTTOM") : Map.of())
                         .build(),
                 // Arc technique SYSTEM (« Quêtes libres ») : conteneurs des quêtes hors arc.
                 // Doit etre MASQUE de la narration du livret (comme dans l'arbre UI).
@@ -126,10 +150,13 @@ class PdfExportPreviewTest {
                         .playerObjectives("Rencontrer le conseil ; retrouver la trace du colporteur disparu.")
                         .narrativeStakes("Gagner (ou perdre) la confiance des habitants — cela pèsera sur tout l'acte.")
                         .gmNotes("Jouer la foire comme un moment léger : le contraste rendra la suite plus sombre.")
+                        .illustrationImageIds(fades ? List.of("403", "413") : List.of("403"))
+                        .illustrationPlacements(placements ? Map.of("413", "FADE_BOTTOM") : Map.of())
                         .build(),
                 ChapterJpaEntity.builder().id(201L).arcId(100L).order(1).name("La crypte du Guet")
                         .description("Sous la chapelle, la crypte scellée que le forgeron refuse d'évoquer.")
                         .playerObjectives("Ouvrir la crypte ; comprendre la nature des sceaux.")
+                        .illustrationImageIds(List.of("407"))
                         .build()));
         when(chapterRepo.findByArcId(101L)).thenReturn(List.of(
                 ChapterJpaEntity.builder().id(202L).arcId(101L).order(0).name("Les ruines noyées")
@@ -149,6 +176,11 @@ class PdfExportPreviewTest {
                 SceneJpaEntity.builder().id(300L).chapterId(200L).order(0).name("L'auberge du Chaudron Fêlé")
                         .location("Grande salle de l'auberge, Valfroide.")
                         .timing("Soirée du premier jour, pendant la foire.")
+                        .description("Les héros prennent leurs quartiers au Chaudron Fêlé, la seule auberge de Valfroide "
+                                + "encore ouverte aux étrangers pendant la foire. C'est ici qu'ils entendent parler pour la "
+                                + "première fois du colporteur disparu, et qu'ils croisent le regard d'une inconnue à "
+                                + "l'écharpe couleur cendre. La scène sert à poser le décor et les rumeurs.")
+                        .illustrationImageIds(List.of("404"))
                         .atmosphere("Chaleureuse en surface : feux, musique, odeur de cidre chaud. Mais les conversations s'arrêtent quand on parle de la Tour.")
                         .playerNarration("La porte s'ouvre sur une vague de chaleur et de rires. Une serveuse vous fait signe : « Installez-vous, on ne refuse personne la semaine de la foire ! »")
                         .gmSecretNotes("Maëlis observe les PJ depuis l'alcôve nord. Si un PJ la remarque (Perception DD 15), elle lève son verre sans se cacher.")
@@ -174,6 +206,7 @@ class PdfExportPreviewTest {
                         .battlemaps(List.of(new SceneBattlemap("Nuit", "500", null),
                                 new SceneBattlemap("Jour", "501", null)))
                         .branches(List.of(new SceneBranch("Le carnet volé désigne le stand", "301", null, LinkType.CLUE)))
+                        .illustrationImageIds(List.of("405"))
                         .build()));
         when(sceneRepo.findByChapterId(201L)).thenReturn(List.of(
                 SceneJpaEntity.builder().id(303L).chapterId(201L).order(0).name("Le seuil scellé")
@@ -200,6 +233,7 @@ class PdfExportPreviewTest {
                 SceneJpaEntity.builder().id(304L).chapterId(202L).order(0).name("La brume des Gués")
                         .location("Marais des Gués, ancien champ de bataille.")
                         .atmosphere("Brume à hauteur de poitrine ; les sons portent mal, les distances trompent.")
+                        .illustrationImageIds(List.of("406"))
                         .build()));
         when(sceneRepo.findByChapterId(203L)).thenReturn(List.of(
                 SceneJpaEntity.builder().id(305L).chapterId(203L).order(0).name("Le premier sceau")
@@ -241,6 +275,7 @@ class PdfExportPreviewTest {
                         .nodes(List.of(new QuestNodeRef(NodeType.CHAPTER, "250", 0)))
                         .playerObjectives("Suivre la carte ; découvrir qui l'a mise en circulation.")
                         .gmNotes("La carte est un appât des masques de suie pour jauger les PJ.")
+                        .illustrationImageIds(List.of("408"))
                         .build()));
 
         // --- Systeme de jeu : templates PNJ / ennemis ------------------------
@@ -348,18 +383,26 @@ class PdfExportPreviewTest {
                 TemplateJpaEntity.builder().id(700L).loreId(20L).name("Lieu")
                         .fields(List.of(
                                 TemplateField.text("Résumé"),
+                                TemplateField.image("Vue de Valfroide"),
                                 TemplateField.text("Histoire"),
                                 TemplateField.keyValueList("En bref", List.of("Population", "Dirigeant", "Ressources")),
-                                TemplateField.table("Rumeurs", List.of("d6", "Rumeur", "Vraie ?"))))
+                                TemplateField.table("Rumeurs", List.of("d6", "Rumeur", "Vraie ?")),
+                                TemplateField.image("Blasons")))
                         .build()));
         when(pageRepo.findByLoreId(20L)).thenReturn(List.of(
                 PageJpaEntity.builder().id(750L).loreId(20L).nodeId(602L).order(0).templateId(700L)
                         .title("Valfroide")
                         .values(Map.of(
                                 "Résumé", "Bourg fortifié de deux mille âmes, dernier marché avant les terres hautes.",
-                                "Histoire", "Fondée sur les ruines d'un poste de garde impérial, Valfroide a survécu à trois sièges et à un hiver de sept mois. On y respecte deux choses : la parole donnée et le feu bien entretenu."))
+                                "Histoire", "Fondée sur les ruines d'un poste de garde impérial, Valfroide a survécu à trois sièges et à un hiver de sept mois. On y respecte deux choses : la parole donnée et le feu bien entretenu. "
+                                        + "Ses remparts de schiste noir datent du second siège ; chaque famille y entretient encore un créneau, "
+                                        + "par tradition plus que par nécessité. La foire d'automne, tenue depuis quatre générations sur la place "
+                                        + "du Guet, attire colporteurs et montreurs d'ours de tout le Nord : pendant une semaine, la ville double "
+                                        + "de taille et oublie de se méfier des inconnus. Le reste de l'année, on y vit au rythme des caravanes de sel "
+                                        + "et des veillées, portes closes dès la tombée du jour."))
                         .keyValueValues(Map.of("En bref", Map.of(
                                 "Population", "≈ 2 000", "Dirigeant", "Conseil des Cinq", "Ressources", "Laine, sel, minerai de fer")))
+                        .imageValues(Map.of("Vue de Valfroide", List.of("420"), "Blasons", List.of("421", "422")))
                         .tableValues(Map.of("Rumeurs", List.of(
                                 Map.of("d6", "1-2", "Rumeur", "La Tour s'est rallumée ; on a vu de la lumière trois nuits de suite.", "Vraie ?", "Oui"),
                                 Map.of("d6", "3-4", "Rumeur", "Le colporteur est parti sans payer sa taxe de foire.", "Vraie ?", "Non"),
@@ -370,7 +413,7 @@ class PdfExportPreviewTest {
                         .values(Map.of("Description", "Réseau de mercenaires et d'informateurs au service d'un commanditaire inconnu. Signe de reconnaissance : une trace de suie sous l'œil gauche."))
                         .build()));
 
-        // --- Images placeholder (portraits, illustration, battlemaps) ----------
+        // --- Images de demonstration (dessinees par PdfDemoArt, aucune image tierce) ----------
         when(imageRepo.findById(anyLong())).thenAnswer(inv -> {
             Long id = inv.getArgument(0);
             return Optional.of(ImageJpaEntity.builder().id(id).storageKey("img-" + id).contentType("image/png").build());
@@ -379,14 +422,28 @@ class PdfExportPreviewTest {
             Long id = inv.getArgument(0);
             return Optional.of(StoredFileJpaEntity.builder().id(id).storageKey("map-" + id).contentType("image/png").build());
         });
-        when(imageStorage.download(anyString())).thenAnswer(inv -> placeholder(inv.getArgument(0), false));
-        when(fileStorage.download(anyString())).thenAnswer(inv -> placeholder(inv.getArgument(0), true));
+        when(imageStorage.download(anyString())).thenAnswer(inv -> PdfDemoArt.png(inv.getArgument(0)));
+        when(fileStorage.download(anyString())).thenAnswer(inv -> PdfDemoArt.png(inv.getArgument(0)));
 
-        PdfImageEncoder imageEncoder = new PdfImageEncoder(imageRepo, storedFileRepo, imageStorage, fileStorage);
+        // SIMULATION : le modele ne porte pas de legende d'image (une image n'a qu'un nom de fichier).
+        // Le livret de demonstration en fournit quelques-unes pour montrer le rendu vise par le theme
+        // Parchemin ; un export reel n'en affiche aucune tant que ce champ n'existe pas.
+        PdfImageEncoder imageEncoder = new PdfImageEncoder(imageRepo, storedFileRepo, imageStorage, fileStorage) {
+            @Override
+            String caption(String imageId) {
+                return DEMO_CAPTIONS.get(imageId);
+            }
+        };
         PdfStructureLoader structureLoader = new PdfStructureLoader(arcRepo, chapterRepo, sceneRepo, questRepo, enemyRepo);
         PdfExportService service = new PdfExportService(campaignRepo, npcRepo, enemyRepo, randomTableRepo,
                 gameSystemRepo, loreNodeRepo, pageRepo, templateRepo, structureLoader, imageEncoder);
 
+        return service;
+    }
+
+    @Test
+    void dumpPreviewPdf() throws Exception {
+        PdfExportService service = demoService();
         byte[] pdf = service.export("1");
 
         assertEquals("%PDF-", new String(pdf, 0, 5, java.nio.charset.StandardCharsets.US_ASCII));
@@ -405,28 +462,62 @@ class PdfExportPreviewTest {
 
         Files.write(Path.of("target", "campaign-preview-impression-a4.pdf"),
                 service.export("1", PdfExportOptions.parse("gm", "A4", true, null, null)));
+
+        // XHTML intermediaire des variantes du theme classique : sert a verifier qu'un
+        // changement de mise en page ne les modifie pas (comparaison avant / apres).
+        Path xhtmlDir = Files.createDirectories(Path.of("target", "preview-xhtml"));
+        for (String[] v : new String[][]{{"gm", "A4", "false"}, {"gm", "A4", "true"}, {"player", "A5", "true"},
+                {"gm", "A5", "false"}, {"gm", "LETTER", "false"}}) {
+            PdfExportOptions o = PdfExportOptions.parse(v[0], v[1], Boolean.parseBoolean(v[2]), null, null);
+            Files.writeString(xhtmlDir.resolve("classic-" + v[0] + "-" + v[1] + (o.printFriendly() ? "-print" : "") + ".xhtml"),
+                    service.xhtml("1", o));
+        }
+        Files.write(Path.of("target", "campaign-preview-a5.pdf"),
+                service.export("1", PdfExportOptions.parse("gm", "A5", false, null, null)));
+        // Renvois automatiques limites aux noms complets (option « prenoms seuls » decochee).
+        Files.write(Path.of("target", "campaign-preview-noms-complets.pdf"),
+                service.export("1", PdfExportOptions.defaults().withShortNameRefs(false)));
     }
 
-    /** Image placeholder deterministe : portrait carre ou battlemap avec grille. */
-    private static InputStream placeholder(String key, boolean map) throws Exception {
-        int w = map ? 1200 : 600, h = map ? 800 : 700;
-        BufferedImage img = new BufferedImage(w, h, BufferedImage.TYPE_INT_RGB);
-        Graphics2D g = img.createGraphics();
-        int hue = Math.abs(key.hashCode()) % 360;
-        g.setPaint(new GradientPaint(0, 0, Color.getHSBColor(hue / 360f, 0.35f, 0.75f),
-                w, h, Color.getHSBColor(hue / 360f, 0.55f, 0.35f)));
-        g.fillRect(0, 0, w, h);
-        if (map) {
-            g.setColor(new Color(255, 255, 255, 70));
-            for (int x = 0; x < w; x += 60) g.drawLine(x, 0, x, h);
-            for (int y = 0; y < h; y += 60) g.drawLine(0, y, w, y);
+    /**
+     * Illustrations fondues (theme Parchemin) : images dessinees apres la pagination, bord
+     * irregulier calcule ; placements portes par l'arc et le chapitre (cf. {@link #demoService(boolean)}).
+     */
+    @Test
+    void dumpFadedPreviewPdf() throws Exception {
+        PdfExportService service = demoService(true);
+        Files.createDirectories(Path.of("target"));
+        for (String[] v : new String[][]{{"A4", "false"}, {"A5", "false"}, {"LETTER", "false"}, {"A4", "true"}}) {
+            PdfExportOptions o = PdfExportOptions.parse("gm", v[0], Boolean.parseBoolean(v[1]), null, null, "parchment");
+            byte[] pdf = service.export("1", o);
+            assertEquals("%PDF-", new String(pdf, 0, 5, java.nio.charset.StandardCharsets.US_ASCII));
+            String name = "campaign-preview-parchemin-" + v[0].toLowerCase(java.util.Locale.ROOT) + "-fondu"
+                    + (o.printFriendly() ? "-impression" : "") + ".pdf";
+            Files.write(Path.of("target", name), pdf);
+            System.out.println("[preview] PDF écrit : " + name + " (" + pdf.length / 1000 + " ko)");
         }
-        g.setColor(Color.WHITE);
-        g.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 40));
-        g.drawString(key, 30, h / 2);
-        g.dispose();
-        ByteArrayOutputStream out = new ByteArrayOutputStream();
-        ImageIO.write(img, "png", out);
-        return new ByteArrayInputStream(out.toByteArray());
+        Files.write(Path.of("target", "campaign-preview-parchemin-a4-fondu-joueurs.pdf"),
+                service.export("1", PdfExportOptions.parse("player", "A4", false, null, null, "parchment")));
+        // Temoin pour le poids : memes images, sans fondu (placements par defaut).
+        byte[] witness = demoService(true, false).export("1", PdfExportOptions.parse("gm", "A4", false, null, null, "parchment"));
+        Files.write(Path.of("target", "campaign-preview-parchemin-a4-fondu-temoin.pdf"), witness);
+        System.out.println("[preview] PDF écrit : campaign-preview-parchemin-a4-fondu-temoin.pdf (" + witness.length / 1000 + " ko)");
+    }
+
+    /** Theme « Parchemin » : memes donnees, en A4, A5, Letter, edition joueurs et mode impression. */
+    @Test
+    void dumpParchmentPreviewPdf() throws Exception {
+        PdfExportService service = demoService();
+        Files.createDirectories(Path.of("target"));
+        for (String[] v : new String[][]{{"gm", "A4", "false"}, {"gm", "A5", "false"}, {"gm", "LETTER", "false"},
+                {"player", "A5", "false"}, {"gm", "A4", "true"}}) {
+            PdfExportOptions o = PdfExportOptions.parse(v[0], v[1], Boolean.parseBoolean(v[2]), null, null, "parchment");
+            byte[] pdf = service.export("1", o);
+            assertEquals("%PDF-", new String(pdf, 0, 5, java.nio.charset.StandardCharsets.US_ASCII));
+            String name = "campaign-preview-parchemin-" + v[1].toLowerCase(java.util.Locale.ROOT)
+                    + ("player".equals(v[0]) ? "-joueurs" : "") + (o.printFriendly() ? "-impression" : "") + ".pdf";
+            Files.write(Path.of("target", name), pdf);
+            System.out.println("[preview] PDF écrit : " + name + " (" + pdf.length / 1024 + " Ko)");
+        }
     }
 }

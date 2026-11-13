@@ -1,0 +1,363 @@
+:host {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.sections-title {
+  font-size: 1rem;
+  font-weight: 600;
+  color: white;
+  margin: 0;
+}
+
+.sections-hint {
+  color: #6b7280;
+  font-size: 0.85rem;
+  margin: -0.75rem 0 0;
+}
+
+.link-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  background: transparent;
+  border: none;
+  padding: 0;
+  color: #a78bfa;
+  font-size: 0.85rem;
+  cursor: pointer;
+
+  &:hover { text-decoration: underline; }
+}
+
+// --- Catalogue / Champs d'un sort ------------------------------------------
+.spell-views {
+  display: flex;
+  gap: 0.4rem;
+}
+
+.spell-view {
+  padding: 0.4rem 0.85rem;
+  border-radius: 999px;
+  border: 1px solid #374151;
+  background: transparent;
+  color: #d1d5db;
+  font-size: 0.85rem;
+  cursor: pointer;
+
+  &.active { border-color: #6c63ff; background: rgba(108, 99, 255, 0.15); color: white; }
+}
+
+// --- Recherche, filtres, ajout ----------------------------------------------
+.spell-toolbar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+
+  select {
+    padding: 0.45rem 0.6rem;
+    background: #0b1220;
+    border: 1px solid #1f2937;
+    border-radius: 8px;
+    color: #e5e7eb;
+    font-size: 0.85rem;
+    font-family: inherit;
+    max-width: 14rem;
+
+    &:focus { outline: none; border-color: #a78bfa; }
+  }
+}
+
+.spell-search {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  flex: 1 1 14rem;
+  max-width: 22rem;
+  padding: 0 0.6rem;
+  background: #0b1220;
+  border: 1px solid #1f2937;
+  border-radius: 8px;
+  color: #6b7280;
+
+  &:focus-within { border-color: #a78bfa; }
+
+  input {
+    flex: 1;
+    min-width: 0;
+    padding: 0.45rem 0;
+    background: transparent;
+    border: none;
+    outline: none;
+    color: #e5e7eb;
+    font-size: 0.9rem;
+    font-family: inherit;
+  }
+}
+
+.spell-toolbar-actions {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+  margin-left: auto;
+}
+
+.btn-propose-spells {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.5rem 0.9rem;
+  background: #1f2937;
+  color: #e5e7eb;
+  border: 1px solid #374151;
+  border-radius: 8px;
+  font-size: 0.85rem;
+  font-weight: 500;
+  cursor: pointer;
+
+  &:hover { background: #273244; border-color: #6c63ff; }
+}
+
+.btn-add-spell {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.5rem 0.9rem;
+  background: rgba(167, 139, 250, 0.14);
+  color: #ddd6fe;
+  border: 1px solid rgba(167, 139, 250, 0.45);
+  border-radius: 8px;
+  font-size: 0.85rem;
+  font-weight: 600;
+  cursor: pointer;
+
+  &:hover { background: rgba(167, 139, 250, 0.24); border-color: #a78bfa; }
+}
+
+.spell-status {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  color: #9ca3af;
+  font-size: 0.85rem;
+
+  > span:first-child { display: inline-flex; align-items: center; gap: 0.6rem; }
+}
+
+.spell-status-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 1rem;
+}
+
+// --- Cartes de sort ---------------------------------------------------------
+.spell-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+}
+
+.spell-card {
+  background: #0b1220;
+  border: 1px solid #1f2937;
+  border-left: 3px solid #6c63ff;
+  border-radius: 10px;
+  overflow: hidden;
+  transition: border-color 0.15s;
+
+  &.collapsed {
+    background: #0a0f1a;
+    border-left-color: #312e81;
+
+    &:hover { border-color: #374151; border-left-color: #6c63ff; }
+  }
+
+  &:focus-within { border-color: #374151; border-left-color: #a78bfa; }
+}
+
+.spell-head {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.45rem 0.5rem 0.45rem 0.25rem;
+}
+
+.spell-toggle,
+.spell-remove {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.9rem;
+  height: 1.9rem;
+  background: transparent;
+  border: none;
+  border-radius: 6px;
+  color: #6b7280;
+  cursor: pointer;
+
+  &:hover { color: #e5e7eb; background: rgba(255, 255, 255, 0.05); }
+}
+
+.spell-remove:hover { color: #fca5a5; }
+
+.spell-summary {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.15rem 0;
+  background: transparent;
+  border: none;
+  color: inherit;
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.spell-level {
+  flex-shrink: 0;
+  min-width: 1.75rem;
+  max-width: 9rem;
+  padding: 0.15rem 0.5rem;
+  border-radius: 999px;
+  background: rgba(108, 99, 255, 0.2);
+  border: 1px solid rgba(108, 99, 255, 0.5);
+  color: #ddd6fe;
+  font-size: 0.75rem;
+  font-weight: 700;
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.spell-title {
+  flex-shrink: 0;
+  max-width: 45%;
+  color: white;
+  font-size: 0.95rem;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+
+  &--empty { color: #fca5a5; font-weight: 500; font-style: italic; }
+}
+
+.spell-school {
+  flex-shrink: 0;
+  max-width: 10rem;
+  padding: 0.1rem 0.5rem;
+  border-radius: 999px;
+  background: #1f2937;
+  color: #9ca3af;
+  font-size: 0.72rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.spell-excerpt {
+  flex: 1;
+  min-width: 0;
+  color: #6b7280;
+  font-size: 0.82rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.spell-name {
+  flex: 1;
+  min-width: 0;
+  padding: 0.4rem 0.6rem;
+  background: #111827;
+  border: 1px solid #1f2937;
+  border-radius: 8px;
+  color: white;
+  font-size: 0.95rem;
+  font-weight: 600;
+  font-family: inherit;
+
+  &:focus { outline: none; border-color: #a78bfa; }
+}
+
+.spell-body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  padding: 0.25rem 0.9rem 0.9rem 2.5rem;
+}
+
+.spell-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr));
+  gap: 0.6rem 0.75rem;
+}
+
+.spell-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  min-width: 0;
+
+  > span {
+    color: #9ca3af;
+    font-size: 0.72rem;
+    font-weight: 600;
+    letter-spacing: 0.03em;
+    text-transform: uppercase;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  input, textarea {
+    padding: 0.45rem 0.6rem;
+    background: #111827;
+    border: 1px solid #1f2937;
+    border-radius: 8px;
+    color: #e5e7eb;
+    font-size: 0.9rem;
+    font-family: inherit;
+
+    &:focus { outline: none; border-color: #a78bfa; }
+  }
+
+  textarea { resize: vertical; line-height: 1.5; }
+}
+
+.spell-fields-hint {
+  margin: 0;
+  color: #6b7280;
+  font-size: 0.8rem;
+}
+
+.spell-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 1.75rem 1rem;
+  border: 1px dashed #1f2937;
+  border-radius: 10px;
+  color: #6b7280;
+  font-size: 0.9rem;
+  text-align: center;
+
+  p { margin: 0; max-width: 34rem; }
+}
+
+@media (max-width: 767.98px) {
+  .spell-body { padding-left: 0.9rem; }
+  .spell-excerpt { display: none; }
+  .spell-title { max-width: none; flex: 1; }
+  .spell-toolbar-actions { margin-left: 0; }
+}

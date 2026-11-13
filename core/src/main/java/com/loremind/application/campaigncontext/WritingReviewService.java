@@ -9,7 +9,9 @@ import com.loremind.domain.campaigncontext.bestiary.NpcStory;
 import com.loremind.domain.campaigncontext.ports.NpcRepository;
 import com.loremind.domain.campaigncontext.ports.QuestRepository;
 import com.loremind.domain.campaigncontext.ports.SceneRepository;
+import com.loremind.domain.campaigncontext.quest.NodeType;
 import com.loremind.domain.campaigncontext.quest.Quest;
+import com.loremind.domain.campaigncontext.quest.QuestNodeRef;
 import com.loremind.domain.campaigncontext.readiness.ReadinessEntityType;
 import com.loremind.domain.campaigncontext.structure.Arc;
 import com.loremind.domain.campaigncontext.structure.ArcType;
@@ -64,6 +66,8 @@ public class WritingReviewService {
     static final int DUNGEON_MIN_ROOMS = 4;
     /** WRITE-014 : taille minimale d'une enquête pour attendre une scène de relance. */
     static final int PROACTIVE_MIN_SCENES = 3;
+    /** WRITE-021 : nombre minimal d'étapes écrites pour juger un plan du méchant. */
+    static final int PLAN_MIN_STEPS = 3;
     /** WRITE-004 : longueur d'une suite de scènes du même genre jugée monotone. */
     static final int MONOTONOUS_RUN = 3;
     /** WRITE-006 : au-delà, la narration dépasse ~1 min de lecture à voix haute (~900 car./min). */
@@ -72,6 +76,18 @@ public class WritingReviewService {
     static final int UNTYPED_MIN_SCENES = 5;
     /** WRITE-010 : part de scènes « génériques » au-delà de laquelle on conseille de typer. */
     static final double UNTYPED_RATIO = 0.7;
+
+    /**
+     * Paramètre ajouté aux remarques d'un chapitre qui suit une méthode guidée : le front
+     * ne lui conseille pas d'en suivre une autre.
+     */
+    static final String PARAM_GUIDED_METHOD = "guidedMethod";
+
+    /**
+     * Paramètre ajouté quand l'arc d'une remarque est l'arc créé d'office : le front choisit
+     * alors la formulation qui ne nomme pas l'arc ({@code observationNoArc}).
+     */
+    static final String PARAM_IMPLICIT_ARC = "implicitArc";
 
     /** Genre « combat » pour WRITE-004 (les autres genres = nom du {@link SceneType}). */
     static final String KIND_COMBAT = "COMBAT";
@@ -115,8 +131,17 @@ public class WritingReviewService {
         List<WritingRemark> campaignRemarks = new ArrayList<>();
         List<WritingRemark> treeRemarks = new ArrayList<>();
 
-        Set<String> arcsWithQuests = questRepository.findByCampaignId(campaignId).stream()
+        List<Quest> quests = questRepository.findByCampaignId(campaignId);
+        Set<String> arcsWithQuests = quests.stream()
                 .map(Quest::getArcId).filter(id -> !isBlank(id)).collect(Collectors.toSet());
+        // Le texte d'une quête vit sur la quête, pas sur son chapitre-conteneur : ses enjeux
+        // valent pour lui (sinon WRITE-005 réclamerait des enjeux déjà écrits).
+        Set<String> chaptersWithQuestStakes = quests.stream()
+                .filter(q -> !isBlank(q.getNarrativeStakes()) && q.getNodes() != null)
+                .flatMap(q -> q.getNodes().stream())
+                .filter(n -> n.nodeType() == NodeType.CHAPTER)
+                .map(QuestNodeRef::nodeId)
+                .collect(Collectors.toSet());
 
         List<Arc> arcs = new ArrayList<>(arcRepository.findByCampaignId(campaignId));
         arcs.sort(Comparator.comparingInt(Arc::getOrder));
@@ -127,6 +152,8 @@ public class WritingReviewService {
             List<Chapter> chapters = new ArrayList<>(chapterRepository.findByArcId(arc.getId()));
             chapters.sort(Comparator.comparingInt(Chapter::getOrder));
             boolean visibleArc = arc.getType() != ArcType.SYSTEM;
+            // Arc créé d'office, que l'auteur n'a jamais vu : on ne lui réclame rien, on ne le cite pas.
+            boolean implicitArc = ImplicitArc.is(arc, arcs);
 
             // WRITE-017 — une seule accroche : les personnages n'ont qu'une raison de s'en mêler.
             if (visibleArc && countLines(arc.getHooks()) == 1) {
@@ -134,7 +161,7 @@ public class WritingReviewService {
             }
 
             // WRITE-005 (arc) : seulement sur un arc qui a déjà du contenu.
-            if (visibleArc && isBlank(arc.getStakes())
+            if (visibleArc && !implicitArc && isBlank(arc.getStakes())
                     && (!chapters.isEmpty() || arcsWithQuests.contains(arc.getId()))) {
                 treeRemarks.add(arcRemark(arc, "WRITE-005-NO-STAKES", WritingRemarkCategory.STAKES, Map.of()));
             }
@@ -147,7 +174,8 @@ public class WritingReviewService {
                 genericScenes += (int) scenes.stream().filter(s -> typeOf(s) == SceneType.GENERIC).count();
 
                 if (visibleArc) {
-                    reviewChapter(arc, chapter, scenes, treeRemarks);
+                    reviewChapter(arc, chapter, scenes, chaptersWithQuestStakes.contains(chapter.getId()), treeRemarks);
+                    reviewGuidedMethod(arc, chapter, scenes, treeRemarks);
                 }
                 for (Scene scene : scenes) {
                     reviewScene(arc, chapter, scene, scenes, treeRemarks);
@@ -159,7 +187,7 @@ public class WritingReviewService {
             }
 
             if (arc.getType() == ArcType.LINEAR && !lastChapterScenes.isEmpty()) {
-                checkSingleEnding(arc, lastChapterScenes, treeRemarks);
+                checkSingleEnding(arc, implicitArc, lastChapterScenes, treeRemarks);
             }
         }
 
@@ -181,7 +209,8 @@ public class WritingReviewService {
 
     // --- Niveau chapitre ---------------------------------------------------------------
 
-    private void reviewChapter(Arc arc, Chapter chapter, List<Scene> scenes, List<WritingRemark> out) {
+    private void reviewChapter(Arc arc, Chapter chapter, List<Scene> scenes, boolean questHasStakes,
+                               List<WritingRemark> out) {
         if (scenes.isEmpty()) return; // Chapitre vide : c'est l'affaire du readiness (CHAP-001).
 
         // WRITE-001 — couloir : plusieurs scènes, aucune sortie ni aucun choix décrit.
@@ -200,7 +229,7 @@ public class WritingReviewService {
         }
 
         // WRITE-005 (chapitre) — aucun enjeu narratif écrit.
-        if (isBlank(chapter.getNarrativeStakes())) {
+        if (isBlank(chapter.getNarrativeStakes()) && !questHasStakes) {
             out.add(chapterRemark(arc, chapter, "WRITE-005-NO-STAKES", WritingRemarkCategory.STAKES, Map.of()));
         }
 
@@ -211,6 +240,81 @@ public class WritingReviewService {
         if (investigation && !proactive && scenes.size() >= PROACTIVE_MIN_SCENES && usesLinks(scenes)) {
             out.add(chapterRemark(arc, chapter, "WRITE-014-NO-PROACTIVE", WritingRemarkCategory.PACING, Map.of()));
         }
+    }
+
+    // --- Méthode guidée du chapitre ----------------------------------------------------
+
+    /**
+     * Règles propres à la méthode guidée que suit le chapitre (Donjon en 5 salles, Enquête
+     * en nœuds, Plan du méchant) : la méthode promet une forme, la relecture vérifie qu'elle
+     * tient encore après les retouches du MJ. Chapitre sans méthode, ou méthode inconnue du
+     * Core : rien.
+     */
+    private void reviewGuidedMethod(Arc arc, Chapter chapter, List<Scene> scenes, List<WritingRemark> out) {
+        List<String> roles = GuidedMethodShapes.rolesOf(chapter.getGuidedMethod());
+        if (roles.isEmpty() || scenes.isEmpty()) return;
+        Map<String, Scene> byRole = new HashMap<>();
+        for (Scene s : scenes) {
+            if (!isBlank(s.getGuidedRole())) byRole.putIfAbsent(s.getGuidedRole(), s);
+        }
+
+        // WRITE-018 — méthode incomplète : des temps de la méthode n'ont plus (ou pas encore) de scène.
+        long missing = roles.stream().filter(r -> !byRole.containsKey(r)).count();
+        if (missing > 0) {
+            out.add(chapterRemark(arc, chapter, "WRITE-018-METHOD-INCOMPLETE", WritingRemarkCategory.PACING,
+                    Map.of("count", String.valueOf(missing), "total", String.valueOf(roles.size()))));
+        }
+
+        switch (chapter.getGuidedMethod()) {
+            case GuidedMethodShapes.FIVE_ROOM -> checkTrialIsCombat(arc, chapter, byRole, out);
+            case GuidedMethodShapes.INVESTIGATION -> checkConclusionClues(arc, chapter, byRole, scenes, out);
+            case GuidedMethodShapes.VILLAIN_PLAN -> checkPlanSigns(arc, chapter, byRole.values(), out);
+            default -> { /* méthode sans règle propre */ }
+        }
+    }
+
+    /** WRITE-019 — Donjon en 5 salles : l'épreuve (2e salle) est devenue un combat. */
+    private void checkTrialIsCombat(Arc arc, Chapter chapter, Map<String, Scene> byRole, List<WritingRemark> out) {
+        Scene trial = byRole.get(GuidedMethodShapes.FIVE_ROOM_TRIAL);
+        if (trial != null && isCombat(trial)) {
+            out.add(sceneRemark(arc, chapter, trial, "WRITE-019-TRIAL-IS-COMBAT", WritingRemarkCategory.PACING, Map.of()));
+        }
+    }
+
+    /**
+     * WRITE-020 — Enquête en nœuds : la conclusion n'est plus atteinte par trois pistes.
+     * Une conclusion de type révélation est déjà relue par WRITE-003 : on ne le dit pas deux fois.
+     */
+    private void checkConclusionClues(Arc arc, Chapter chapter, Map<String, Scene> byRole, List<Scene> scenes,
+                                      List<WritingRemark> out) {
+        Scene conclusion = byRole.get(GuidedMethodShapes.INVESTIGATION_CONCLUSION);
+        if (conclusion == null || isBlank(conclusion.getId()) || typeOf(conclusion) == SceneType.REVELATION) return;
+        int incoming = incomingSources(conclusion, scenes).size();
+        if (incoming < REVELATION_MIN_INCOMING) {
+            out.add(sceneRemark(arc, chapter, conclusion, "WRITE-020-CONCLUSION-FEW-CLUES", WritingRemarkCategory.AGENCY,
+                    Map.of("incoming", String.valueOf(incoming))));
+        }
+    }
+
+    /**
+     * WRITE-021 — Plan du méchant : la plupart des étapes ne disent pas ce que les joueurs
+     * peuvent en voir. Un plan invisible ne laisse aucune occasion de réagir.
+     */
+    private void checkPlanSigns(Arc arc, Chapter chapter, java.util.Collection<Scene> steps, List<WritingRemark> out) {
+        if (steps.size() < PLAN_MIN_STEPS) return;
+        long silent = steps.stream().filter(s -> isBlank(s.getChoicesConsequences())).count();
+        if (silent * 2 > steps.size()) {
+            out.add(chapterRemark(arc, chapter, "WRITE-021-PLAN-WITHOUT-SIGNS", WritingRemarkCategory.AGENCY,
+                    Map.of("count", String.valueOf(silent), "total", String.valueOf(steps.size()))));
+        }
+    }
+
+    /** Scènes du chapitre (autres qu'elle-même) qui portent un lien vers {@code scene}. */
+    private static List<Scene> incomingSources(Scene scene, List<Scene> chapterScenes) {
+        return chapterScenes.stream()
+                .filter(s -> !scene.getId().equals(s.getId()) && s.getBranches() != null)
+                .filter(s -> s.getBranches().stream().anyMatch(b -> scene.getId().equals(b.targetSceneId())))
+                .toList();
     }
 
     private record MonotonousRun(String kind, int length) {}
@@ -325,7 +429,15 @@ public class WritingReviewService {
             }
         }
 
-        checkChokepoint(arc, chapter, scenes, next, out);
+        // Un donjon en 5 salles s'enchaîne par construction : y voir un passage obligé
+        // reviendrait à reprocher au MJ d'avoir suivi la méthode.
+        if (!followsFiveRooms(chapter)) {
+            checkChokepoint(arc, chapter, scenes, next, out);
+        }
+    }
+
+    private static boolean followsFiveRooms(Chapter chapter) {
+        return GuidedMethodShapes.FIVE_ROOM.equals(chapter.getGuidedMethod());
     }
 
     /**
@@ -412,11 +524,11 @@ public class WritingReviewService {
     private void checkSingleClue(Arc arc, Chapter chapter, Scene scene, List<Scene> chapterScenes,
                                  List<WritingRemark> out) {
         if (typeOf(scene) != SceneType.REVELATION || isBlank(scene.getId())) return;
+        // La récompense d'un donjon en 5 salles se mérite au bout du parcours : une seule
+        // salle y mène, et c'est voulu (la règle des 3 indices vaut pour une enquête).
+        if (followsFiveRooms(chapter) && !isBlank(scene.getGuidedRole())) return;
         if (chapterScenes.stream().noneMatch(WritingReviewService::hasBranches)) return;
-        List<Scene> sources = chapterScenes.stream()
-                .filter(s -> !scene.getId().equals(s.getId()) && s.getBranches() != null)
-                .filter(s -> s.getBranches().stream().anyMatch(b -> scene.getId().equals(b.targetSceneId())))
-                .toList();
+        List<Scene> sources = incomingSources(scene, chapterScenes);
         if (sources.size() < REVELATION_MIN_INCOMING) {
             out.add(sceneRemark(arc, chapter, scene, "WRITE-003-SINGLE-CLUE", WritingRemarkCategory.AGENCY,
                     Map.of("incoming", String.valueOf(sources.size()))));
@@ -459,12 +571,17 @@ public class WritingReviewService {
     // --- Niveau arc -----------------------------------------------------------------------
 
     /** WRITE-009 — fin unique : la dernière scène de l'arc ne prévoit ni sortie ni alternative. */
-    private void checkSingleEnding(Arc arc, List<Scene> lastChapterScenes, List<WritingRemark> out) {
+    private void checkSingleEnding(Arc arc, boolean implicitArc, List<Scene> lastChapterScenes,
+                                   List<WritingRemark> out) {
         Scene finale = lastChapterScenes.get(lastChapterScenes.size() - 1);
         if (!hasBranches(finale) && isBlank(finale.getChoicesConsequences())) {
+            // Arc créé d'office : le front parle alors de la fin « de la campagne », sans nommer l'arc.
+            Map<String, String> params = implicitArc
+                    ? Map.of("arc", labelOr(arc.getName(), "Arc"), PARAM_IMPLICIT_ARC, "true")
+                    : Map.of("arc", labelOr(arc.getName(), "Arc"));
             out.add(new WritingRemark(ReadinessEntityType.SCENE, finale.getId(), labelOr(finale.getName(), "Scène"),
                     "WRITE-009-SINGLE-ENDING", WritingRemarkCategory.AGENCY,
-                    Map.of("arc", labelOr(arc.getName(), "Arc")), arc.getId(), finale.getChapterId()));
+                    params, arc.getId(), finale.getChapterId()));
         }
     }
 
@@ -514,13 +631,21 @@ public class WritingReviewService {
     private static WritingRemark sceneRemark(Arc arc, Chapter chapter, Scene scene, String ruleId,
                                              WritingRemarkCategory category, Map<String, String> params) {
         return new WritingRemark(ReadinessEntityType.SCENE, scene.getId(), labelOr(scene.getName(), "Scène"),
-                ruleId, category, params, arc.getId(), chapter.getId());
+                ruleId, category, withMethod(chapter, params), arc.getId(), chapter.getId());
     }
 
     private static WritingRemark chapterRemark(Arc arc, Chapter chapter, String ruleId,
                                                WritingRemarkCategory category, Map<String, String> params) {
         return new WritingRemark(ReadinessEntityType.CHAPTER, chapter.getId(), labelOr(chapter.getName(), "Chapitre"),
-                ruleId, category, params, arc.getId(), chapter.getId());
+                ruleId, category, withMethod(chapter, params), arc.getId(), chapter.getId());
+    }
+
+    /** Les paramètres de la remarque, plus la méthode guidée du chapitre s'il en suit une. */
+    private static Map<String, String> withMethod(Chapter chapter, Map<String, String> params) {
+        if (isBlank(chapter.getGuidedMethod())) return params;
+        Map<String, String> all = new HashMap<>(params);
+        all.put(PARAM_GUIDED_METHOD, chapter.getGuidedMethod());
+        return all;
     }
 
     private static WritingRemark arcRemark(Arc arc, String ruleId, WritingRemarkCategory category,

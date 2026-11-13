@@ -70,6 +70,9 @@ public class PostgresGameSystemRepository implements GameSystemRepository {
                 .enemyTemplate(e.getEnemyTemplate() != null
                         ? new java.util.ArrayList<>(e.getEnemyTemplate())
                         : new java.util.ArrayList<>())
+                .spellTemplate(e.getSpellTemplate() != null
+                        ? new java.util.ArrayList<>(e.getSpellTemplate())
+                        : new java.util.ArrayList<>())
                 .foundryActorType(e.getFoundryActorType())
                 .author(e.getAuthor())
                 .isPublic(e.isPublic())
@@ -95,6 +98,7 @@ public class PostgresGameSystemRepository implements GameSystemRepository {
                 .enemyTemplate(g.getEnemyTemplate() != null
                         ? new java.util.ArrayList<>(g.getEnemyTemplate())
                         : new java.util.ArrayList<>())
+                .spellTemplate(new java.util.ArrayList<>(g.getSpellTemplate()))
                 .foundryActorType(g.getFoundryActorType())
                 .author(g.getAuthor())
                 .isPublic(g.isPublic())

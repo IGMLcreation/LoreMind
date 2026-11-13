@@ -1,6 +1,7 @@
 package com.loremind.infrastructure.persistence.entity;
 
 import com.loremind.infrastructure.persistence.converter.StringListJsonConverter;
+import com.loremind.infrastructure.persistence.converter.StringMapJsonConverter;
 import jakarta.persistence.*;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -10,6 +11,8 @@ import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.HashMap;
+import java.util.Map;
 
 /**
  * Entité JPA pour la persistance des Chapters en base de données PostgreSQL.
@@ -51,6 +54,10 @@ public class ChapterJpaEntity {
     @Column(name = "narrative_stakes", columnDefinition = "TEXT")
     private String narrativeStakes;
 
+    /** Méthode guidée suivie par le chapitre (V30), ou null. */
+    @Column(name = "guided_method", length = 64)
+    private String guidedMethod;
+
     @Column(name = "related_page_ids", columnDefinition = "TEXT")
     @Convert(converter = StringListJsonConverter.class)
     @Builder.Default
@@ -60,6 +67,12 @@ public class ChapterJpaEntity {
     @Convert(converter = StringListJsonConverter.class)
     @Builder.Default
     private List<String> illustrationImageIds = new ArrayList<>();
+
+    /** Placement de certaines illustrations dans le livret PDF (id d'image → placement). JSON dans colonne TEXT. */
+    @Column(name = "illustration_placements", columnDefinition = "TEXT")
+    @Convert(converter = StringMapJsonConverter.class)
+    @Builder.Default
+    private Map<String, String> illustrationPlacements = new HashMap<>();
 
     @Column(name = "created_at", nullable = false, updatable = false)
     private LocalDateTime createdAt;

@@ -1,7 +1,7 @@
 {
   "sceneDraft": {
     "button": "Générer des scènes",
-    "hint": "Le co-MJ propose plusieurs scènes pour ce chapitre. Cochez celles à garder ; elles sont créées dans le chapitre (vous pourrez les affiner ensuite).",
+    "hint": "Le co-MJ propose plusieurs scènes pour cette aventure. Cochez celles à garder ; elles sont créées dans l'aventure (vous pourrez les affiner ensuite).",
     "instructionPlaceholder": "Consigne facultative (ex : « une infiltration, un combat, puis une révélation »)…",
     "countLabel": "Nombre",
     "generate": "Proposer des scènes",

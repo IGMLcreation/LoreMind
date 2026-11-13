@@ -461,4 +461,72 @@ class SceneServiceTest {
         assertFalse(result);
         verify(sceneRepository, times(1)).existsById("invalid-id");
     }
+
+    // --- Rôle dans la méthode guidée ---
+
+    @Test
+    void updateScene_keepsTheGuidedRole() {
+        testScene.setGuidedRole("room3");
+        when(sceneRepository.findById("scene-1")).thenReturn(Optional.of(testScene));
+        when(sceneRepository.save(any(Scene.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        Scene result = sceneService.updateScene("scene-1",
+                Scene.builder().name("Renommée").chapterId("chapter-1").order(1).build());
+
+        assertEquals("Renommée", result.getName());
+        assertEquals("room3", result.getGuidedRole());
+    }
+
+    @Test
+    void setGuidedRole_takesTheRoleFromTheSceneThatHeldIt() {
+        scene2.setGuidedRole("room3");
+        when(sceneRepository.findById("scene-1")).thenReturn(Optional.of(testScene));
+        when(sceneRepository.findByChapterId("chapter-1")).thenReturn(List.of(testScene, scene2, scene3));
+        when(sceneRepository.save(any(Scene.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        Scene result = sceneService.setGuidedRole("scene-1", "room3");
+
+        assertEquals("room3", result.getGuidedRole());
+        assertNull(scene2.getGuidedRole());
+        verify(sceneRepository).save(scene2);
+        verify(sceneRepository, never()).save(scene3);
+    }
+
+    @Test
+    void setGuidedRole_blank_removesTheRole() {
+        testScene.setGuidedRole("room3");
+        when(sceneRepository.findById("scene-1")).thenReturn(Optional.of(testScene));
+        when(sceneRepository.save(any(Scene.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        assertNull(sceneService.setGuidedRole("scene-1", "  ").getGuidedRole());
+        verify(sceneRepository, never()).findByChapterId(any());
+    }
+
+    @Test
+    void createGuidedScene_appendsATypedSceneHoldingTheRole() {
+        when(sceneRepository.findByChapterId("chapter-1")).thenReturn(List.of(testScene, scene3));
+        when(sceneRepository.save(any(Scene.class))).thenAnswer(inv -> {
+            Scene s = inv.getArgument(0);
+            if (s.getId() == null) s.setId("scene-new");
+            return s;
+        });
+        when(sceneRepository.findById("scene-new")).thenAnswer(inv -> Optional.of(Scene.builder()
+                .id("scene-new").name("Le revers").chapterId("chapter-1").order(4)
+                .type(com.loremind.domain.campaigncontext.structure.SceneType.EVENT).build()));
+
+        Scene result = sceneService.createGuidedScene("chapter-1", " Le revers ",
+                com.loremind.domain.campaigncontext.structure.SceneType.EVENT, "room3");
+
+        assertEquals("Le revers", result.getName());
+        assertEquals(4, result.getOrder());
+        assertEquals(com.loremind.domain.campaigncontext.structure.SceneType.EVENT, result.getType());
+        assertEquals("room3", result.getGuidedRole());
+    }
+
+    @Test
+    void createGuidedScene_blankName_throws() {
+        assertThrows(IllegalArgumentException.class,
+                () -> sceneService.createGuidedScene("chapter-1", " ", null, "room3"));
+        verify(sceneRepository, never()).save(any(Scene.class));
+    }
 }

@@ -426,3 +426,17 @@
 .ai-note { margin: 0; color: #c7d2fe; font-size: 0.85rem; }
 .ai-error { margin: 0; color: #fca5a5; font-size: 0.85rem; }
 .ai-hint { margin: 0; color: #9ca3af; font-size: 0.78rem; font-style: italic; }
+
+// Placement décidé par le contexte : une ligne d'information, pas une question.
+.placement-decided {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.4rem 1rem;
+  padding: 0.8rem 1rem;
+  border-radius: 8px;
+  border: 1px solid #1f2937;
+  background: #111827;
+
+  p { margin: 0; flex: 1; min-width: 14rem; color: #d1d5db; font-size: 0.9rem; line-height: 1.5; }
+}

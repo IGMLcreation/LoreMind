@@ -36,14 +36,15 @@ test.describe('Chapter edit', () => {
 
     await page.goto(`/campaigns/${campaign.id}/arcs/${arc.id}/chapters/${chapter.id}/edit`);
 
-    await expect(page.getByLabel(/Titre du chapitre/i)).toHaveValue(chapter.name);
+    await expect(page.getByLabel(/Titre de l'aventure/i)).toHaveValue(chapter.name);
 
-    await page.getByLabel(/Titre du chapitre/i).fill(newName);
-    await page.getByLabel(/Synopsis du chapitre/i).fill(values.description);
+    await page.getByLabel(/Titre de l'aventure/i).fill(newName);
+    await page.getByLabel(/Synopsis de l'aventure/i).fill(values.description);
 
     // Les champs narratifs sont dans des sections repliables fermées par défaut :
     // on les ouvre avant de taper (un clic sur l'en-tête toggle la section).
-    await page.locator('app-expandable-section', { hasText: 'Notes du MJ' }).click();
+    // Rubrique optionnelle : on l'ajoute, elle s'affiche dépliée.
+    await page.locator('app-block-adder').getByRole('button', { name: /Notes du MJ/i }).click();
     await page.getByLabel(/Notes du Maître de Jeu/i).fill(values.gmNotes);
 
     await page.locator('app-expandable-section', { hasText: 'Objectifs et enjeux' }).click();
@@ -66,7 +67,7 @@ test.describe('Chapter edit', () => {
 
   test('save button is disabled when name is empty', async ({ page }) => {
     await page.goto(`/campaigns/${campaign.id}/arcs/${arc.id}/chapters/${chapter.id}/edit`);
-    const nameField = page.getByLabel(/Titre du chapitre/i);
+    const nameField = page.getByLabel(/Titre de l'aventure/i);
     const saveBtn = page.getByRole('button', { name: /^Sauvegarder$/i });
 
     await expect(saveBtn).toBeEnabled();

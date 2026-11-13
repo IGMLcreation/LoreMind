@@ -3,6 +3,8 @@ package com.loremind.infrastructure.web.dto.campaigncontext;
 import lombok.Data;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.HashMap;
+import java.util.Map;
 
 /**
  * DTO pour l'entité Scene.
@@ -33,6 +35,12 @@ public class SceneDTO {
     private String combatDifficulty;
     private String tactics;
     private String purpose;
+
+    /**
+     * Rôle dans la méthode guidée du chapitre (lecture seule ici : se change par
+     * {@code PUT /api/scenes/{id}/guided-role}).
+     */
+    private String guidedRole;
     private String enemies;
 
     /** IDs des fiches du bestiaire engagées dans la rencontre (weak refs). */
@@ -43,6 +51,9 @@ public class SceneDTO {
 
     /** IDs des images (Shared Kernel) illustrant cette scene (ambiance). */
     private List<String> illustrationImageIds = new ArrayList<>();
+
+    /** Placement de certaines illustrations dans le livret PDF : id d'image → placement (absent = automatique). */
+    private Map<String, String> illustrationPlacements = new HashMap<>();
 
     /** Battlemaps Foundry : variantes étiquetées { label, media, sidecar }. Vide = pas de carte. */
     private List<SceneBattlemapDTO> battlemaps = new ArrayList<>();

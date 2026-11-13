@@ -40,6 +40,19 @@
     "lightboxAria": "Image en plein écran",
     "lightboxAlt": "Image agrandie"
   },
+  "imagePlacement": {
+    "title": "Placement dans le livret PDF",
+    "hint": "Ne joue que dans le livret PDF, thème « Parchemin ». Le thème « Classique » ignore ce réglage (les images restent dans le texte) ; le mode impression remplace les images fondues ou pleine page par un bandeau ou une image ordinaire.",
+    "rowLabel": "Image {{n}}",
+    "options": {
+      "AUTO": "Automatique",
+      "IN_TEXT": "Dans le texte",
+      "BANNER": "Bandeau d'ouverture",
+      "FULL_PAGE": "Pleine page, en ouverture",
+      "FADE_TOP": "Fondue en haut de page, en ouverture",
+      "FADE_BOTTOM": "Fondue en bas de la dernière page"
+    }
+  },
   "imageBlock": {
     "prev": "Image précédente",
     "next": "Image suivante",

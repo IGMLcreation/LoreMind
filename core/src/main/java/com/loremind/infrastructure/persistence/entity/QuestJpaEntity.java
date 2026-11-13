@@ -5,6 +5,7 @@ import com.loremind.domain.campaigncontext.quest.QuestNodeRef;
 import com.loremind.infrastructure.persistence.converter.PrerequisiteListJsonConverter;
 import com.loremind.infrastructure.persistence.converter.QuestNodeListJsonConverter;
 import com.loremind.infrastructure.persistence.converter.StringListJsonConverter;
+import com.loremind.infrastructure.persistence.converter.StringMapJsonConverter;
 import jakarta.persistence.*;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -14,6 +15,8 @@ import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.HashMap;
+import java.util.Map;
 
 /**
  * Entité JPA pour la persistance des Quests (table {@code quests}).
@@ -82,6 +85,12 @@ public class QuestJpaEntity {
     @Convert(converter = StringListJsonConverter.class)
     @Builder.Default
     private List<String> illustrationImageIds = new ArrayList<>();
+
+    /** Placement de certaines illustrations dans le livret PDF (id d'image → placement). JSON dans colonne TEXT. */
+    @Column(name = "illustration_placements", columnDefinition = "TEXT")
+    @Convert(converter = StringMapJsonConverter.class)
+    @Builder.Default
+    private Map<String, String> illustrationPlacements = new HashMap<>();
 
     @Column(name = "created_at", nullable = false, updatable = false)
     private LocalDateTime createdAt;

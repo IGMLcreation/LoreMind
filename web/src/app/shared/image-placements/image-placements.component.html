@@ -1,0 +1,21 @@
+@if (imageIds.length > 0) {
+  <div class="placements">
+    <div class="placements-title">{{ 'imagePlacement.title' | translate }}</div>
+    <small class="field-hint">{{ 'imagePlacement.hint' | translate }}</small>
+    @for (id of imageIds; track id; let i = $index) {
+      <div class="placement-row">
+        <img [src]="urlFor(id)" alt="" loading="lazy" />
+        <label class="placement-label" [for]="'image-placement-' + id">
+          {{ 'imagePlacement.rowLabel' | translate: { n: i + 1 } }}
+        </label>
+        <select [id]="'image-placement-' + id" (change)="onSelect(id, $event)">
+          @for (option of options; track option) {
+            <option [value]="option" [selected]="valueOf(id) === option">
+              {{ 'imagePlacement.options.' + option | translate }}
+            </option>
+          }
+        </select>
+      </div>
+    }
+  </div>
+}

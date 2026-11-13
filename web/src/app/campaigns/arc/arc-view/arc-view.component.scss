@@ -17,25 +17,31 @@
   gap: 0.85rem;
 }
 
+// Les variables --color-* ne sont définies nulle part : les replis sont ceux du thème
+// sombre de l'appli (un repli clair donnait une carte blanche au lien bleu souligné).
 .hub-quest-card {
   position: relative;
   display: flex;
   flex-direction: column;
   gap: 0.5rem;
   padding: 0.85rem 0.9rem;
-  border: 1px solid var(--color-border, #e2e2e2);
+  border: 1px solid var(--color-border, #1f2937);
   border-radius: 10px;
-  background: var(--color-surface, #fff);
+  background: var(--color-surface, #111827);
+  color: #e5e7eb;            // la carte est un lien : pas de bleu ni de soulignement par défaut
+  text-decoration: none;
   text-align: left;
   cursor: pointer;
   transition: border-color 120ms ease, transform 120ms ease, box-shadow 120ms ease;
   min-height: 110px;
 
   &:hover {
-    border-color: var(--color-primary, #2c6cd6);
+    border-color: var(--color-primary, #6c63ff);
     transform: translateY(-1px);
-    box-shadow: 0 4px 10px rgba(0, 0, 0, 0.06);
+    box-shadow: 0 4px 10px rgba(0, 0, 0, 0.25);
   }
+
+  &:focus-visible { outline: 2px solid #6c63ff; outline-offset: 2px; }
 
   &.locked {
     opacity: 0.7;
@@ -45,7 +51,7 @@
     &:hover {
       // Pas d'illusion d'interactivité pour les quêtes verrouillées
       transform: none;
-      border-color: var(--color-border, #e2e2e2);
+      border-color: var(--color-border, #1f2937);
       box-shadow: none;
     }
   }
@@ -61,7 +67,7 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  color: var(--color-primary, #2c6cd6);
+  color: #a5b4fc;
 }
 
 .hub-quest-card-name {
@@ -72,7 +78,7 @@
 
 .hub-quest-card-desc {
   font-size: 0.82rem;
-  color: var(--color-text-muted, #666);
+  color: var(--color-text-muted, #9ca3af);
   margin: 0;
   display: -webkit-box;
   -webkit-line-clamp: 3;
@@ -92,7 +98,7 @@
   padding-top: 0.4rem;
   border-top: 1px dashed rgba(128, 128, 128, 0.25);
   font-size: 0.72rem;
-  color: var(--color-text-muted, #777);
+  color: var(--color-text-muted, #9ca3af);
 
   > lucide-icon,
   > span {
@@ -109,4 +115,20 @@
   display: flex;
   flex-direction: column;
   gap: 0.1rem;
+}
+
+// Entrée « Méthode guidée » : un lien stylé en bouton, aligné sur ses voisins.
+.btn-guided-entry {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  text-decoration: none;
+
+  lucide-icon { color: #fbbf24; }
+}
+
+.hub-section-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
 }

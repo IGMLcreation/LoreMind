@@ -83,3 +83,56 @@
 @media (max-width: 768px) {
   .chooser { padding: 1rem; }
 }
+
+// --- Aide au choix : genre de séance ---
+
+.intents {
+  margin: 0 0 1.5rem;
+  padding: 0;
+  border: none;
+
+  legend {
+    padding: 0;
+    margin-bottom: 0.6rem;
+    color: #f3f4f6;
+    font-size: 0.95rem;
+    font-weight: 600;
+  }
+}
+
+.intent-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.intent-chip {
+  padding: 0.5rem 0.9rem;
+  border-radius: 999px;
+  border: 1px solid #374151;
+  background: #111827;
+  color: #d1d5db;
+  font-size: 0.86rem;
+  cursor: pointer;
+  text-align: left;
+
+  &:hover { border-color: #6b7280; }
+  &.selected { border-color: #fbbf24; background: rgba(251, 191, 36, 0.12); color: #fde68a; }
+  &:focus-visible { outline: 2px solid #6c63ff; outline-offset: 2px; }
+}
+
+.method-card--advised { border-color: #92400e; }
+
+.method-badge {
+  margin-left: 0.5rem;
+  padding: 0.1rem 0.5rem;
+  border-radius: 999px;
+  background: rgba(251, 191, 36, 0.15);
+  color: #fbbf24;
+  font-size: 0.7rem;
+  font-weight: 600;
+  vertical-align: middle;
+}
+
+.method-text .method-advice { color: #fde68a; }
+.method-text .method-fits { color: #9ca3af; font-size: 0.82rem; }

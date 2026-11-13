@@ -1,0 +1,37 @@
+<div class="spell-list">
+  @for (spell of spells; track spell.id ?? spell.name) {
+    <article class="spell" [class.spell--open]="isOpen(spell)">
+      <button type="button" class="spell-head" (click)="toggle(spell)" [attr.aria-expanded]="isOpen(spell)">
+        <lucide-icon [img]="isOpen(spell) ? ChevronDown : ChevronRight" [size]="14" class="spell-chevron"></lucide-icon>
+        @if (spell.level?.trim()) {
+          <span class="spell-level">{{ spell.level }}</span>
+        }
+        <span class="spell-name">{{ spell.name }}</span>
+        @if (spell.school?.trim()) {
+          <span class="spell-school">{{ spell.school }}</span>
+        }
+      </button>
+      @if (isOpen(spell)) {
+        <div class="spell-body">
+          @if (valuesOf(spell); as values) {
+            @if (values.length > 0) {
+              <dl class="spell-values">
+                @for (entry of values; track entry.name) {
+                  <div>
+                    <dt>{{ entry.name }}</dt>
+                    <dd>{{ entry.value }}</dd>
+                  </div>
+                }
+              </dl>
+            }
+          }
+          @if (spell.description?.trim()) {
+            <p class="spell-description">{{ spell.description }}</p>
+          } @else {
+            <p class="spell-empty">{{ 'spellList.noDescription' | translate }}</p>
+          }
+        </div>
+      }
+    </article>
+  }
+</div>

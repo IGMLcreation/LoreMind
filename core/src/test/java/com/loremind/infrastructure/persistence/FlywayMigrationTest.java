@@ -82,6 +82,39 @@ class FlywayMigrationTest {
                     () -> st.executeUpdate("insert into remote_devices (name, token_hash, created_at) " +
                             "values ('Doublon', 'abc', now())"),
                     "remote_devices.token_hash doit être unique (V25)");
+
+            // V32 : catalogue de sorts — modèle de sort sur le système, table des sorts, et
+            // suppression en cascade avec le système.
+            st.executeUpdate("insert into game_systems (name, is_public, spell_template, created_at, updated_at) " +
+                    "values ('Brumes', false, '[]', now(), now())");
+            st.executeUpdate("insert into spells (name, level, school, description, field_values, \"order\", " +
+                    "game_system_id, created_at, updated_at) " +
+                    "select 'Éclair', '1', 'Évocation', 'Un trait.', '{}', 0, id, now(), now() from game_systems");
+            assertThrows(SQLException.class,
+                    () -> st.executeUpdate("insert into spells (name, \"order\", game_system_id, created_at, updated_at) " +
+                            "values ('Orphelin', 0, 987654, now(), now())"),
+                    "spells.game_system_id doit désigner un système existant (V32)");
+            // V33 : sorts connus d'une fiche — un seul lien par fiche et par sort, supprimé avec le sort.
+            st.executeUpdate("insert into sheet_spells (owner_type, owner_id, spell_id, \"order\") " +
+                    "select 'enemy', 42, id, 0 from spells");
+            assertThrows(SQLException.class,
+                    () -> st.executeUpdate("insert into sheet_spells (owner_type, owner_id, spell_id, \"order\") " +
+                            "select 'enemy', 42, id, 1 from spells"),
+                    "Un sort ne peut être connu qu'une fois d'une même fiche (V33)");
+            assertThrows(SQLException.class,
+                    () -> st.executeUpdate("insert into sheet_spells (owner_type, owner_id, spell_id, \"order\") " +
+                            "values ('enemy', 42, 987654, 0)"),
+                    "sheet_spells.spell_id doit désigner un sort existant (V33)");
+
+            st.executeUpdate("delete from game_systems where name = 'Brumes'");
+            try (java.sql.ResultSet rs = st.executeQuery("select count(*) from sheet_spells")) {
+                rs.next();
+                assertEquals(0, rs.getInt(1), "Supprimer un sort doit supprimer ses liens avec les fiches (V33)");
+            }
+            try (java.sql.ResultSet rs = st.executeQuery("select count(*) from spells")) {
+                rs.next();
+                assertEquals(0, rs.getInt(1), "Supprimer un système doit supprimer ses sorts (V32)");
+            }
         }
     }
 

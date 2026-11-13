@@ -87,6 +87,9 @@
           </app-dynamic-fields-form>
         </div>
 
+        <!-- Sorts connus, choisis dans le catalogue du système (rien ne s'affiche s'il n'y en a pas). -->
+        <app-sheet-spells mode="edit" sheet="npc" [campaignId]="campaignId" [ownerId]="npcId"></app-sheet-spells>
+
         <!-- Rôle dans l'histoire : indépendant du système de jeu (le gabarit porte les caractéristiques). -->
         <fieldset class="story-block">
           <legend>{{ 'npcEdit.storyTitle' | translate }}</legend>

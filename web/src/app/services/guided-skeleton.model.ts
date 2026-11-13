@@ -21,6 +21,8 @@ export interface GuidedSceneSpec {
   choicesConsequences?: string | null;
   gmSecretNotes?: string | null;
   enemies?: string | null;
+  /** Rôle de la scène dans la méthode (= identifiant de son étape : « room3 », « conclusion »…). */
+  role?: string | null;
 }
 
 export interface GuidedSkeleton {
@@ -36,6 +38,12 @@ export interface GuidedSkeleton {
   links?: GuidedLinkSpec[] | null;
   /** Horloge créée dans chaque partie de la campagne (plan du méchant). */
   clock?: GuidedClockSpec | null;
+  /** Identifiant de la méthode suivie : gardé sur le chapitre, avec le rôle de chaque scène. */
+  method?: string | null;
+  /** Créer une quête plutôt qu'un chapitre (`arcId` = arc de quêtes, ou absent : quête libre). */
+  asQuest?: boolean | null;
+  /** Chapitre vide de `arcId` à remplir au lieu d'en créer un (campagne « à plat »). */
+  intoChapterId?: string | null;
 }
 
 export interface GuidedLinkSpec {
@@ -57,4 +65,6 @@ export interface GuidedSkeletonResult {
   sceneIds: string[];
   /** Horloges créées (une par partie de la campagne). */
   clocks?: number;
+  /** Quête créée (placement en quête) ; `arcId` / `chapterId` désignent alors son conteneur de scènes. */
+  questId?: string | null;
 }

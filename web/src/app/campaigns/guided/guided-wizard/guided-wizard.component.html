@@ -64,7 +64,19 @@
       }
 
       <!-- Où ranger l'aventure -->
-      @if (step.kind === 'placement') {
+      @if (step.kind === 'placement' && placementDecided) {
+        <div class="placement-decided">
+          <p>
+            @if (placementContext?.simple) {
+              {{ 'guided.placementSimple' | translate }}
+            } @else {
+              {{ (asQuest ? 'guided.placementContextQuest' : 'guided.placementContext') | translate:{ name: placementLabel } }}
+            }
+          </p>
+          <button type="button" class="btn-link" (click)="openPlacement()">{{ 'guided.placementChange' | translate }}</button>
+        </div>
+      }
+      @if (step.kind === 'placement' && !placementDecided) {
         <fieldset class="placement">
           <legend class="sr-only">{{ k('steps.placement.title') | translate }}</legend>
           @if (linearArcs.length > 0) {
@@ -79,6 +91,24 @@
                 <select id="guided-arc" [ngModel]="answers['placement.arcId']"
                   (ngModelChange)="setAnswer('placement.arcId', $event)">
                   @for (arc of linearArcs; track arc.id) {
+                    <option [value]="arc.id">{{ arc.name }}</option>
+                  }
+                </select>
+              </div>
+            }
+          }
+          @if (hubArcs.length > 0) {
+            <label class="option-card" [class.selected]="answers['placement.mode'] === 'quest'">
+              <input type="radio" name="placement-mode" value="quest"
+                [ngModel]="answers['placement.mode']" (ngModelChange)="setAnswer('placement.mode', $event)" />
+              <span>{{ 'guided.placementQuest' | translate }}</span>
+            </label>
+            @if (answers['placement.mode'] === 'quest') {
+              <div class="field nested">
+                <label for="guided-hub-arc">{{ 'guided.placementQuestArcLabel' | translate }}</label>
+                <select id="guided-hub-arc" [ngModel]="answers['placement.hubArcId']"
+                  (ngModelChange)="setAnswer('placement.hubArcId', $event)">
+                  @for (arc of hubArcs; track arc.id) {
                     <option [value]="arc.id">{{ arc.name }}</option>
                   }
                 </select>
@@ -149,9 +179,11 @@
       @if (step.kind === 'review' && draft; as d) {
         <div class="review">
           <dl class="review-meta">
-            <dt>{{ 'guided.reviewArc' | translate }}</dt>
-            <dd>{{ placementLabel }}</dd>
-            <dt>{{ 'guided.reviewChapter' | translate }}</dt>
+            @if (!hidesArc) {
+              <dt>{{ (asQuest ? 'guided.reviewQuestArc' : 'guided.reviewArc') | translate }}</dt>
+              <dd>{{ placementLabel }}</dd>
+            }
+            <dt>{{ (asQuest ? 'guided.reviewQuest' : 'guided.reviewChapter') | translate }}</dt>
             <dd>{{ d.chapter.name }}</dd>
           </dl>
           <ol class="review-scenes">

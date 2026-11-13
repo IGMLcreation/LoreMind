@@ -61,7 +61,7 @@ public class GameSystemContextBuilder {
      * Découpe le markdown par titres H2. Préserve l'ordre d'apparition (LinkedHashMap).
      * Le contenu avant le premier H2 est ignoré (préambule libre).
      */
-    Map<String, String> parseH2Sections(String markdown) {
+    static Map<String, String> parseH2Sections(String markdown) {
         Map<String, String> sections = new LinkedHashMap<>();
         if (markdown == null || markdown.isBlank()) return sections;
 

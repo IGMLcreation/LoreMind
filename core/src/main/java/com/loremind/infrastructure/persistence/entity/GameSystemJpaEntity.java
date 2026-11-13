@@ -55,6 +55,11 @@ public class GameSystemJpaEntity {
     @Column(name = "enemy_template", columnDefinition = "TEXT")
     private List<TemplateField> enemyTemplate;
 
+    /** Modèle de sort (champs propres au système de chaque sort du catalogue), en JSON. Nullable. */
+    @Convert(converter = TemplateFieldListJsonConverter.class)
+    @Column(name = "spell_template", columnDefinition = "TEXT")
+    private List<TemplateField> spellTemplate;
+
     /** Type d'acteur Foundry pour les ennemis maison (import de structure). Nullable. */
     @Column(name = "foundry_actor_type")
     private String foundryActorType;

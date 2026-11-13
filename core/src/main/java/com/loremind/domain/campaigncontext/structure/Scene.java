@@ -5,6 +5,8 @@ import lombok.Data;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.HashMap;
+import java.util.Map;
 
 /**
  * Entité de domaine représentant une Scene.
@@ -19,6 +21,13 @@ public class Scene {
     private String name;
     private String description;           // = Description courte dans l'UI
     private String chapterId;              // Référence vers le Chapter parent
+
+    /**
+     * Rôle de la scène dans la méthode guidée du chapitre (« room3 », « conclusion »…), ou
+     * {@code null}. Un rôle est tenu par une seule scène du chapitre. Posé par l'assistant ou
+     * par {@code SceneService.setGuidedRole} ; une mise à jour ordinaire ne le touche pas.
+     */
+    private String guidedRole;
     private int order;                     // Ordre de la scène dans le chapitre
 
     /** Cle d'icone choisie par l'utilisateur (cf. CAMPAIGN_ICON_OPTIONS cote front). */
@@ -73,6 +82,13 @@ public class Scene {
      */
     @Builder.Default
     private List<String> illustrationImageIds = new ArrayList<>();
+
+    /**
+     * Placement voulu dans le livret PDF pour certaines de ces illustrations : id d'image →
+     * nom d'un {@link ImagePlacement}. Une image absente de la carte suit les règles par défaut.
+     */
+    @Builder.Default
+    private Map<String, String> illustrationPlacements = new HashMap<>();
 
     /**
      * "Battlemaps" de la scene destinees a l'export Foundry : liste de paires

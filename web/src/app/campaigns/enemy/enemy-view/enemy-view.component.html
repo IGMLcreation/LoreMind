@@ -13,6 +13,8 @@
 
   <app-persona-view [persona]="enemy" [templateFields]="templateFields" [subtitle]="subtitle"></app-persona-view>
 
+  <app-sheet-spells mode="view" sheet="enemy" [campaignId]="campaignId" [ownerId]="enemyId"></app-sheet-spells>
+
   @if (hasFoundryStats) {
     <section class="foundry-stats">
       <h2>{{ 'enemyView.foundryStatsTitle' | translate }}</h2>

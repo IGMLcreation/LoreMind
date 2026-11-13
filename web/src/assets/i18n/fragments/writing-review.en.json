@@ -14,6 +14,7 @@
       "PACING": "Pacing",
       "NARRATION": "Narration"
     },
+    "methodHint": "A guided method can help: {{method}}",
     "rules": {
       "WRITE-001-CORRIDOR": {
         "observation": "\"{{entity}}\" chains {{count}} scenes without any choice or branch.",
@@ -58,7 +59,8 @@
       "WRITE-009-SINGLE-ENDING": {
         "observation": "\"{{entity}}\", the last scene of the arc \"{{arc}}\", offers no choice and no exit.",
         "why": "A single ending written in advance takes the weight out of the players' decisions.",
-        "question": "What happens if the characters fail, or switch sides?"
+        "question": "What happens if the characters fail, or switch sides?",
+        "observationNoArc": "\"{{entity}}\", the last scene of the campaign, offers no choice and no exit."
       },
       "WRITE-010-UNTYPED-SCENES": {
         "observation": "{{percent}}% of the campaign's scenes have no type ({{count}} scenes).",
@@ -67,11 +69,11 @@
       },
       "WRITE-011-ISOLATED-SCENE": {
         "observation": "\"{{entity}}\" isn't linked to any other scene: no link leads to it and none leaves it.",
-        "why": "In a chapter built with links, an isolated scene is likely never to be played: nothing brings the players there.",
+        "why": "In an adventure built with links, an isolated scene is likely never to be played: nothing brings the players there.",
         "question": "From which scene could the players arrive here, and where does this scene lead them next?"
       },
       "WRITE-012-CHOKEPOINT": {
-        "observation": "\"{{entity}}\" is a chokepoint: every path through the chapter goes through it ({{count}} scene(s) like this).",
+        "observation": "\"{{entity}}\" is a chokepoint: every path through the adventure goes through it ({{count}} scene(s) like this).",
         "why": "If the players fail here, miss the clue or head elsewhere, the story stops. A chokepoint is only a problem if it can be missed.",
         "question": "What happens if the players fail or bypass this scene? Could another path lead to what comes next?"
       },
@@ -99,6 +101,26 @@
         "observation": "\"{{entity}}\" has only one hook.",
         "why": "If that single reason doesn't speak to the players, the adventure starts reluctantly. Several hooks of different kinds let them choose why to get involved.",
         "question": "What other reason, personal or self-interested, could push the characters to act?"
+      },
+      "WRITE-018-METHOD-INCOMPLETE": {
+        "observation": "\"{{entity}}\" follows a guided method, but {{count}} of its {{total}} beats have no scene.",
+        "why": "Each beat of the method plays a part in the adventure's pacing. If one is missing, the rising tension or the conclusion may fall flat.",
+        "question": "Is this beat really missing from your story, or does a scene you already wrote hold it without you having said so?"
+      },
+      "WRITE-019-TRIAL-IS-COMBAT": {
+        "observation": "\"{{entity}}\" holds the role of the trial, but it has become a fight.",
+        "why": "In a five-room dungeon, the second room is solved without swords: a puzzle, a negotiation, an obstacle. It lets non-fighters shine and varies the pacing before the climax.",
+        "question": "How could the players get through this room without fighting?"
+      },
+      "WRITE-020-CONCLUSION-FEW-CLUES": {
+        "observation": "The conclusion \"{{entity}}\" is reached by only {{incoming}} lead(s).",
+        "why": "A node-based investigation relies on three paths to the conclusion: if the players miss one, two remain. With fewer than three, a single miss can stall the whole investigation.",
+        "question": "Which other lead could hold a clue pointing to the conclusion?"
+      },
+      "WRITE-021-PLAN-WITHOUT-SIGNS": {
+        "observation": "In \"{{entity}}\", {{count}} of the plan's {{total}} steps don't say what the players can see of them.",
+        "why": "A plan the players never see moving gives them no chance to react: they find out about the disaster once it has happened. Each step should leave a trace, a rumour or a victim.",
+        "question": "For each step, what could the characters notice, and what could they do to thwart it?"
       }
     }
   }

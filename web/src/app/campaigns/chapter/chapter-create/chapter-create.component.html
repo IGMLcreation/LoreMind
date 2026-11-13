@@ -7,6 +7,19 @@
     }
   </div>
 
+  <!-- Page blanche ? Une méthode guidée écrit le chapitre et ses scènes question par question. -->
+  @if (arcIsLinear) {
+    <a class="guided-alt" [routerLink]="['/campaigns', campaignId, 'guided']" [queryParams]="{ arc: arcId }">
+      <lucide-icon [img]="Sparkles" [size]="18" class="guided-alt-icon"></lucide-icon>
+      <span class="guided-alt-text">
+        <strong>{{ 'guided.createAltTitle' | translate }}</strong>
+        {{ 'guided.createAltText' | translate }}
+      </span>
+      <lucide-icon [img]="ArrowRight" [size]="16"></lucide-icon>
+    </a>
+    <p class="guided-alt-or">{{ 'guided.createAltOr' | translate }}</p>
+  }
+
   <form [formGroup]="form" (ngSubmit)="submit()" class="chapter-form">
 
     <div class="field">

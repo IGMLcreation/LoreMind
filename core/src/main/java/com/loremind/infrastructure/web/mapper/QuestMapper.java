@@ -1,5 +1,6 @@
 package com.loremind.infrastructure.web.mapper;
 
+import com.loremind.domain.campaigncontext.structure.ImagePlacement;
 import com.loremind.domain.campaigncontext.quest.NodeType;
 import com.loremind.domain.campaigncontext.quest.Quest;
 import com.loremind.domain.campaigncontext.quest.QuestNodeRef;
@@ -43,6 +44,8 @@ public class QuestMapper {
         dto.setNarrativeStakes(quest.getNarrativeStakes());
         dto.setRelatedPageIds(copyList(quest.getRelatedPageIds()));
         dto.setIllustrationImageIds(copyList(quest.getIllustrationImageIds()));
+        dto.setIllustrationPlacements(ImagePlacement.sanitize(quest.getIllustrationPlacements(),
+                quest.getIllustrationImageIds()));
         return dto;
     }
 
@@ -64,6 +67,8 @@ public class QuestMapper {
                 .narrativeStakes(dto.getNarrativeStakes())
                 .relatedPageIds(copyList(dto.getRelatedPageIds()))
                 .illustrationImageIds(copyList(dto.getIllustrationImageIds()))
+                .illustrationPlacements(ImagePlacement.sanitize(dto.getIllustrationPlacements(),
+                        dto.getIllustrationImageIds()))
                 .build();
     }
 

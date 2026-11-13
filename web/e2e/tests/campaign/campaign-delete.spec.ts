@@ -17,6 +17,8 @@ test.describe('Campaign delete', () => {
     request,
   }) => {
     await page.goto(`/campaigns/${campaign.id}`);
+    // « Supprimer » est rangé dans le menu « Gérer » de la page de la campagne.
+    await page.locator('summary', { hasText: 'Gérer' }).click();
     await page.getByRole('button', { name: /^Supprimer$/i }).first().click();
 
     const dialog = page.getByRole('dialog');
@@ -31,6 +33,8 @@ test.describe('Campaign delete', () => {
 
   test('keeps the campaign when confirm is dismissed', async ({ page, request }) => {
     await page.goto(`/campaigns/${campaign.id}`);
+    // « Supprimer » est rangé dans le menu « Gérer » de la page de la campagne.
+    await page.locator('summary', { hasText: 'Gérer' }).click();
     await page.getByRole('button', { name: /^Supprimer$/i }).first().click();
 
     const dialog = page.getByRole('dialog');

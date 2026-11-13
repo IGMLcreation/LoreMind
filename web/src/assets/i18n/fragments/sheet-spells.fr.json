@@ -1,0 +1,22 @@
+{
+  "sheetSpells": {
+    "title": "Sorts connus",
+    "hint": "Choisis dans le catalogue de sorts du système. Ils s'enregistrent avec la fiche.",
+    "none": "Aucun sort connu pour l'instant.",
+    "addPlaceholder": "Chercher un sort à ajouter…",
+    "remove": "Retirer « {{name}} »",
+    "more": "… et {{count}} autre(s) : tapez pour chercher.",
+    "noMatch": "Aucun sort du catalogue ne correspond.",
+    "allKnown": "Tous les sorts du catalogue sont déjà connus.",
+    "loadFailed": "Les sorts connus n'ont pas pu être lus. Ils ne seront pas modifiés par l'enregistrement : rechargez la page pour les retrouver.",
+    "saveFailed": "La fiche est enregistrée, mais pas ses sorts connus : enregistrez de nouveau."
+  },
+  "spellList": {
+    "noDescription": "Pas de description."
+  },
+  "sessionSpells": {
+    "tab": "Sorts",
+    "empty": "Le système de cette campagne n'a pas de sort dans son catalogue.",
+    "editCatalogue": "Modifier le catalogue de sorts"
+  }
+}

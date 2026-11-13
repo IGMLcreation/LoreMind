@@ -45,6 +45,17 @@ final class IdRemapper {
         }
     }
 
+    /**
+     * Remap des CLES d'une carte « id → valeur » (ex. placement des illustrations : id d'image →
+     * placement) : chaque clé est réécrite via {@code map}, valeurs inchangées. Null → carte vide.
+     */
+    static Map<String, String> remapStringKeys(Map<Long, Long> map, Map<String, String> byId) {
+        Map<String, String> out = new java.util.LinkedHashMap<>();
+        if (byId == null) return out;
+        byId.forEach((id, value) -> out.put(remapStringId(map, id), value));
+        return out;
+    }
+
     static List<String> remapStringList(Map<Long, Long> map, List<String> ids) {
         if (ids == null) return List.of();
         List<String> out = new ArrayList<>(ids.size());

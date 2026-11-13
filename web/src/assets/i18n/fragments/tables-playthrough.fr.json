@@ -50,7 +50,7 @@
     "impactSessions": "{{n}} session(s)",
     "impactCharacters": "{{n}} PJ",
     "impactFlags": "{{n}} fait(s)",
-    "impactProgressions": "{{n}} progression(s) de quête",
+    "impactProgressions": "{{n}} progression(s) d'aventure ou de quête",
     "deleteCascade": "Cette action supprimera aussi : {{parts}}.",
     "irreversible": "Cette action est irréversible.",
     "deleteTitle": "Supprimer la Partie",
@@ -59,6 +59,6 @@
   "playthroughFlagsPage": {
     "title": "Faits — {{name}}",
     "pageTitle": "{{name}} — Faits",
-    "subtitle": "Faits booléens propres à cette partie. Toggle-les en jeu pour débloquer les quêtes qui en dépendent."
+    "subtitle": "Faits booléens propres à cette partie. Toggle-les en jeu pour débloquer les aventures et les quêtes qui en dépendent."
   }
 }

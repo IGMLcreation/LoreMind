@@ -1,5 +1,6 @@
 """Endpoint du chat contextuel (/chat/stream) : Structural Context + jauge tokens."""
 import json
+import logging
 from typing import Annotated, AsyncIterator
 
 import tiktoken
@@ -21,6 +22,8 @@ from app.core.config import get_settings
 from app.core.language import get_user_language
 from app.domain.models import ChatMessage
 from app.domain.ports import LLMProviderError
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter()
 
@@ -118,6 +121,7 @@ async def chat_stream(
                 yield f"data: {json.dumps({'token': token}, ensure_ascii=False)}\n\n"
             yield "event: done\ndata: {}\n\n"
         except LLMProviderError as exc:
+            logger.warning("Conversation : erreur du fournisseur IA : %s", exc)
             yield f"event: error\ndata: {json.dumps({'message': str(exc)})}\n\n"
 
     return StreamingResponse(event_stream(), media_type="text/event-stream")

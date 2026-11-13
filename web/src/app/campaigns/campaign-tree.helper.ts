@@ -12,7 +12,7 @@ import { Npc } from '../services/npc.model';
 import { RandomTable } from '../services/random-table.model';
 import { Enemy } from '../services/enemy.model';
 import { CampaignReadinessAssessment, ReadinessGap, ReadinessSeverity, ReadinessEntityType } from '../services/readiness.model';
-import { flatContainer } from './flat-structure';
+import { flatContainer, implicitArc } from './flat-structure';
 
 /**
  * Helper — charge l'arborescence complète d'une campagne (arcs -> chapitres -> scènes)
@@ -228,7 +228,8 @@ export function buildCampaignTree(
 
     let children: TreeItem[];
     if (isHub) {
-      // Arc HUB = quêtes. Une quête FUSIONNE avec son chapitre jumeau (héritage V10 :
+      // Arc HUB (« à ordre libre ») : ses quêtes sont présentées comme des AVENTURES, que
+      // les joueurs abordent dans l'ordre de leur choix. Une quête FUSIONNE avec son chapitre jumeau (héritage V10 :
       // même contenu, la quête référence le chapitre en nœud) : UN SEUL nœud d'arbre —
       // la quête — portant les scènes du jumeau. Évite les doublons quête/chapitre qui
       // rendaient l'arbre illisible sur les campagnes migrées.
@@ -244,7 +245,8 @@ export function buildCampaignTree(
         return {
           id: `quest-${q.id}`,
           label: q.name,
-          iconKey: q.icon ?? 'flag',
+          // Même icône par défaut qu'un chapitre : le drapeau est réservé aux quêtes annexes.
+          iconKey: q.icon ?? undefined,
           route: `/campaigns/${campaignId}/quests/${q.id}`,
           ...dotProps(questNodeGaps),
           children: twins.flatMap(sceneItemsOf),
@@ -263,11 +265,12 @@ export function buildCampaignTree(
       children = sortedChapters.map(chapterNode);
     }
 
-    // HUB → on ne crée QUE des quêtes ; LINÉAIRE → que des chapitres.
+    // HUB → on ne crée QUE des quêtes ; LINÉAIRE → que des chapitres. Même libellé pour
+    // l'auteur (« Nouvelle aventure ») : seule la mécanique de déblocage diffère.
     const arcCreateActions: TreeCreateAction[] = isHub
       ? [{
           id: `new-quest-${arc.id}`,
-          label: translate.instant('campaignTree.newQuest'),
+          label: translate.instant('campaignTree.newChapter'),
           route: `/campaigns/${campaignId}/quests/create`,
           queryParams: { arcId: arc.id! },
           actionIcon: 'plus'
@@ -405,6 +408,27 @@ export function buildCampaignTree(
     }];
   }
 
+  // Arc implicite (créé d'office, seul, vide, encore à son nom par défaut) : l'auteur ne
+  // l'a pas créé, on ne le lui montre pas comme un arc. Son nœud devient le groupe neutre
+  // « Aventures » — même contenu, même réordonnancement des chapitres, mais sans page d'arc.
+  const implicit = flat ? null : implicitArc(sortedArcs);
+  if (implicit) {
+    narrationNodes = arcNodes.map(node => node.id !== `arc-${implicit.id}` ? node : {
+      ...node,
+      label: translate.instant('campaignTree.adventuresGroup'),
+      iconKey: 'book-open',
+      route: `/campaigns/${campaignId}`,
+      dragKind: undefined,
+      dragId: undefined,
+      createActions: [{
+        id: `new-chapter-${implicit.id}`,
+        label: translate.instant('campaignTree.newAdventure'),
+        route: `/campaigns/${campaignId}/arcs/${implicit.id}/chapters/create`,
+        actionIcon: 'plus'
+      }]
+    });
+  }
+
   // Quêtes LIBRES (hors arc) : même fusion quête/conteneur que dans les hubs — le
   // conteneur vit dans l'arc SYSTEM (chargé avec l'arbre), la quête s'affiche avec
   // ses scènes dessous et son « + scène ». Recherche des conteneurs TOUS arcs confondus.
@@ -487,7 +511,9 @@ export function buildCampaignTree(
 
   return [
     ...(playthroughsNode ? [playthroughsNode] : []),
-    ...narrationNodes, questsNode, npcsNode, enemiesNode, tablesNode, notebooksNode, catalogsNode, importNode
+    // Quêtes annexes : le dossier n'apparaît qu'à partir de la première (on en crée une
+    // depuis l'accueil de la campagne) — vide, il doublait « Aventures » sans rien apporter.
+    ...narrationNodes, ...(freeQuestNodes.length ? [questsNode] : []), npcsNode, enemiesNode, tablesNode, notebooksNode, catalogsNode, importNode
   ];
 }
 

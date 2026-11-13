@@ -31,6 +31,15 @@ logger = logging.getLogger(__name__)
 _FIRST_TOKEN_TIMEOUT_SECONDS = 120.0
 
 
+def _answer_text(chunks: list[object]) -> str:
+    """Texte de réponse d'une liste de morceaux typés ; la réflexion est écartée."""
+    parts: list[str] = []
+    for chunk in chunks:
+        if isinstance(chunk, dict) and chunk.get("type") == "text" and isinstance(chunk.get("text"), str):
+            parts.append(chunk["text"])
+    return "".join(parts)
+
+
 class BaseOpenAICompatibleAdapter:
     """Base des adapters clients d'une API OpenAI-compatible (chat/completions SSE).
 
@@ -100,7 +109,8 @@ class BaseOpenAICompatibleAdapter:
         temperature: float | None = None,
     ) -> AsyncIterator[str]:
         async for token in self._stream(messages, system_prompt, temperature):
-            yield token
+            if token:  # jeton vide = le modèle réfléchit encore, rien à afficher
+                yield token
 
     # --- Mécanique partagée -------------------------------------------------
 
@@ -117,19 +127,24 @@ class BaseOpenAICompatibleAdapter:
         """
         async def _collect() -> str:
             chunks: list[str] = []
+            started = False
             agen = self._stream(messages, None, temperature, output_format)
             try:
                 while True:
-                    # Borne SEULEMENT l'attente du 1er token ; ensuite on laisse
-                    # générer (le ceiling global couvre le reste).
-                    first = _FIRST_TOKEN_TIMEOUT_SECONDS if not chunks else None
+                    # Borne SEULEMENT l'attente du 1er signe d'activité ; ensuite on
+                    # laisse générer (le ceiling global couvre le reste). Un jeton vide
+                    # (modèle qui réfléchit) compte comme activité : il n'est pas en
+                    # file d'attente.
+                    first = None if started else _FIRST_TOKEN_TIMEOUT_SECONDS
                     try:
                         token = await asyncio.wait_for(agen.__anext__(), timeout=first)
                     except StopAsyncIteration:
                         break
                     except asyncio.TimeoutError:
                         raise LLMProviderError(self._first_token_timeout_message())
-                    chunks.append(token)
+                    started = True
+                    if token:
+                        chunks.append(token)
             finally:
                 await agen.aclose()
             return "".join(chunks)
@@ -195,7 +210,13 @@ class BaseOpenAICompatibleAdapter:
 
     @staticmethod
     async def _parse_sse(response: httpx.Response) -> AsyncIterator[str]:
-        """SSE OpenAI : lignes `data: {json}`, fin sur `data: [DONE]`."""
+        """SSE OpenAI : lignes `data: {json}`, fin sur `data: [DONE]`.
+
+        Un modèle à raisonnement (Mistral Large 4…) envoie `content` sous forme de
+        LISTE de morceaux typés : sa réflexion (`thinking`), puis le texte de la
+        réponse (`text`). Seul le texte est transmis ; pendant la réflexion on émet
+        un jeton VIDE, qui signale l'activité sans rien ajouter à la réponse.
+        """
         async for line in response.aiter_lines():
             if not line or not line.startswith("data:"):
                 continue  # lignes vides ou commentaires keep-alive (`: ...`)
@@ -211,8 +232,11 @@ class BaseOpenAICompatibleAdapter:
                 continue
             delta = choices[0].get("delta") or {}
             content = delta.get("content")
-            if content:
-                yield content
+            if isinstance(content, str):
+                if content:
+                    yield content
+            elif isinstance(content, list):
+                yield _answer_text(content)
 
     def _format_http_error(self, exc: httpx.HTTPError) -> str:
         """Message lisible (timeout, quota 429, crédits 402, modèle inconnu…)."""

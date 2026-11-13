@@ -1,19 +1,32 @@
-import { Component, OnDestroy, OnInit } from '@angular/core';
+import { Component, OnDestroy, OnInit, ViewChild } from '@angular/core';
+import { NgTemplateOutlet } from '@angular/common';
+import { Subscription, map, of, switchMap } from 'rxjs';
 
 import { ActivatedRoute, Router } from '@angular/router';
 import { FormsModule } from '@angular/forms';
-import { LucideAngularModule, Save, ArrowLeft, Dices, Plus, Trash2, ChevronDown, ChevronRight, Upload } from 'lucide-angular';
+import {
+  LucideAngularModule, LucideIconData, Save, ArrowLeft, Dices, Plus, Trash2, ChevronDown, ChevronRight, Upload,
+  Sparkles, Info, BookOpen, LayoutTemplate, Search, WandSparkles
+} from 'lucide-angular';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { GameSystemService } from '../../services/game-system.service';
-import { TemplateField } from '../../services/template.model';
+import { SheetFieldProposal, SheetKind } from '../../services/game-system.model';
+import { FieldType, TemplateField } from '../../services/template.model';
+import { addProposedFields, isAlreadyInSheet, rulesForProposal } from '../sheet-proposal.util';
 import { TemplateFieldsEditorComponent } from '../../shared/template-fields-editor/template-fields-editor.component';
+import { SpellCatalogEditorComponent, SpellView } from '../spell-catalog-editor/spell-catalog-editor.component';
+import { SpellDraft, firstUnnamedSpell, hasInvalidField, toDraft, toPayload } from '../spell-catalog.util';
 
 /**
  * Éditeur plein écran d'un GameSystem. Rôle double création/édition :
  *  - `/game-systems/create` → POST au submit
  *  - `/game-systems/:id/edit` → PUT au submit
  *
- * UI par sections : au lieu d'un gros textarea de markdown, on présente
+ * Quatre onglets (Présentation / Règles / Structure des fiches / Sorts) sur UN seul formulaire : changer
+ * d'onglet ne perd rien, et l'enregistrement porte sur tout. L'onglet affiché est
+ * rappelé dans l'URL (`?tab=rules`, `&sheet=enemy`) pour survivre à un rechargement.
+ *
+ * Règles par sections : au lieu d'un gros textarea de markdown, on présente
  * une liste de cartes repliables (une par section H2). Au load on parse
  * le markdown existant, au submit on le reconstruit. Les noms suggérés
  * (Combat, Classes…) guident sans imposer — c'est le même mapping que
@@ -46,9 +59,35 @@ const ENEMY_FIELD_SUGGESTIONS = ['Stats', 'Attaques', 'Capacités', 'Faiblesses'
 /** Langue d'une version des règles. */
 type RulesLang = 'fr' | 'en';
 
+/** Onglets de l'écran. */
+type EditTab = 'general' | 'rules' | 'sheets' | 'spells';
+const TABS: EditTab[] = ['general', 'rules', 'sheets', 'spells'];
+const SHEET_KINDS: SheetKind[] = ['character', 'npc', 'enemy'];
+
+/** Au-delà, les sections s'ouvrent repliées : un livre importé en compte vite cinquante. */
+const COLLAPSE_ABOVE = 5;
+
+/**
+ * Proposition de champs pour une fiche, tirée des règles par l'IA. `fields` vaut null
+ * tant qu'aucune proposition n'est affichée, et [] si les règles ne décrivent pas la fiche.
+ */
+interface SheetProposalState {
+  loading: boolean;
+  error: string | null;
+  fields: SheetFieldProposal[] | null;
+  /** Noms (en minuscules) des champs cochés. */
+  selected: Set<string>;
+  /** Nombre de champs ajoutés au dernier clic (message de confirmation). */
+  added: number | null;
+}
+
+const emptyProposal = (): SheetProposalState =>
+  ({ loading: false, error: null, fields: null, selected: new Set<string>(), added: null });
+
 @Component({
     selector: 'app-game-system-edit',
-    imports: [FormsModule, LucideAngularModule, TranslatePipe, TemplateFieldsEditorComponent],
+    imports: [FormsModule, NgTemplateOutlet, LucideAngularModule, TranslatePipe, TemplateFieldsEditorComponent,
+      SpellCatalogEditorComponent],
     templateUrl: './game-system-edit.component.html',
     styleUrls: ['./game-system-edit.component.scss']
 })
@@ -61,8 +100,22 @@ export class GameSystemEditComponent implements OnInit, OnDestroy {
   readonly ChevronDown = ChevronDown;
   readonly ChevronRight = ChevronRight;
   readonly Upload = Upload;
+  readonly Sparkles = Sparkles;
+  readonly Search = Search;
 
   id: string | null = null;
+
+  readonly tabs = TABS;
+  tab: EditTab = 'general';
+  readonly sheetKinds = SHEET_KINDS;
+  /** Fiche dont la structure est affichée (onglet Structure des fiches). */
+  sheetKind: SheetKind = 'character';
+  /** Recherche dans les sections de règles (titre ou texte). */
+  sectionFilter = '';
+  /** Enregistrement en cours. */
+  saving = false;
+  /** Clé de traduction du dernier refus d'enregistrement. */
+  saveError: string | null = null;
 
   /** Import PDF en cours (appel LLM long) → désactive le bouton + spinner. */
   importing = false;
@@ -107,6 +160,18 @@ export class GameSystemEditComponent implements OnInit, OnDestroy {
   npcTemplate: TemplateField[] = [];
   enemyTemplate: TemplateField[] = [];
 
+  /** Catalogue de sorts : les sorts eux-mêmes, et les champs propres au système que porte chacun. */
+  spells: SpellDraft[] = [];
+  spellTemplate: TemplateField[] = [];
+  spellView: SpellView = 'catalog';
+  /**
+   * Le catalogue est-il celui du serveur ? Tant qu'il n'a pas été lu (ou si sa lecture a
+   * échoué), l'enregistrement ne l'envoie pas : un catalogue vide effacerait les sorts.
+   */
+  spellsLoaded = false;
+  spellsLoadFailed = false;
+  @ViewChild(SpellCatalogEditorComponent) private spellEditor?: SpellCatalogEditorComponent;
+
   /** Type d'acteur Foundry (posé par l'import de structure). */
   foundryActorType: string | null = null;
   /** Import de structure Foundry en cours. */
@@ -117,6 +182,12 @@ export class GameSystemEditComponent implements OnInit, OnDestroy {
   readonly characterFieldSuggestions = CHARACTER_FIELD_SUGGESTIONS;
   readonly npcFieldSuggestions = NPC_FIELD_SUGGESTIONS;
   readonly enemyFieldSuggestions = ENEMY_FIELD_SUGGESTIONS;
+
+  /** Propositions de champs par fiche (PJ, PNJ, ennemi), indépendantes les unes des autres. */
+  proposals: Record<SheetKind, SheetProposalState> = {
+    character: emptyProposal(), npc: emptyProposal(), enemy: emptyProposal()
+  };
+  private proposalSubs: Partial<Record<SheetKind, Subscription>> = {};
 
   constructor(
     private route: ActivatedRoute,
@@ -129,6 +200,10 @@ export class GameSystemEditComponent implements OnInit, OnDestroy {
     // Onglet de règles par défaut : la langue de l'interface.
     this.rulesLang = this.translate.getCurrentLang() === 'en' ? 'en' : 'fr';
     this.id = this.route.snapshot.paramMap.get('id');
+    // Création : on commence par le nom. Édition : on vient le plus souvent pour les règles.
+    const query = this.route.snapshot.queryParamMap;
+    this.tab = TABS.find(t => t === query.get('tab')) ?? (this.id ? 'rules' : 'general');
+    this.sheetKind = SHEET_KINDS.find(k => k === query.get('sheet')) ?? 'character';
     if (this.id) {
       this.service.getById(this.id).subscribe({
         next: (gs) => {
@@ -136,8 +211,8 @@ export class GameSystemEditComponent implements OnInit, OnDestroy {
           this.description = gs.description ?? '';
           this.author = gs.author ?? '';
           this.sectionsByLang = {
-            fr: this.parseMarkdown(gs.rulesMarkdown ?? ''),
-            en: this.parseMarkdown(gs.rulesMarkdownEn ?? '')
+            fr: this.collapseIfMany(this.parseMarkdown(gs.rulesMarkdown ?? '')),
+            en: this.collapseIfMany(this.parseMarkdown(gs.rulesMarkdownEn ?? ''))
           };
           this.characterTemplate = gs.characterTemplate ? [...gs.characterTemplate] : [];
           this.npcTemplate = gs.npcTemplate ? [...gs.npcTemplate] : [];
@@ -146,7 +221,71 @@ export class GameSystemEditComponent implements OnInit, OnDestroy {
         },
         error: () => this.back()
       });
+      this.service.getSpells(this.id).subscribe({
+        next: catalog => {
+          this.spellTemplate = catalog.template ?? [];
+          this.spells = (catalog.spells ?? []).map(toDraft);
+          this.spellsLoaded = true;
+        },
+        error: () => { this.spellsLoadFailed = true; }
+      });
+    } else {
+      // Nouveau système : son catalogue est celui qu'on saisit ici.
+      this.spellsLoaded = true;
     }
+  }
+
+  // --- Onglets --------------------------------------------------------------
+
+  selectTab(tab: EditTab): void {
+    this.tab = tab;
+    this.rememberTab();
+  }
+
+  selectSheet(kind: SheetKind): void {
+    this.sheetKind = kind;
+    this.rememberTab();
+  }
+
+  /** Garde l'onglet dans l'URL, sans ajouter d'entrée à l'historique. */
+  private rememberTab(): void {
+    this.router.navigate([], {
+      relativeTo: this.route,
+      queryParams: { tab: this.tab, sheet: this.tab === 'sheets' ? this.sheetKind : null },
+      queryParamsHandling: 'merge',
+      replaceUrl: true
+    });
+  }
+
+  tabIcon(tab: EditTab): LucideIconData {
+    if (tab === 'general') return Info;
+    if (tab === 'spells') return WandSparkles;
+    return tab === 'rules' ? BookOpen : LayoutTemplate;
+  }
+
+  // --- Sections de règles : recherche et repli -------------------------------
+
+  /** Sections affichées : toutes, ou celles dont le titre ou le texte contient la recherche. */
+  get visibleSections(): RuleSection[] {
+    const needle = this.sectionFilter.trim().toLowerCase();
+    if (!needle) return this.sections;
+    return this.sections.filter(s =>
+      s.title.toLowerCase().includes(needle) || s.content.toLowerCase().includes(needle));
+  }
+
+  get allCollapsed(): boolean {
+    return this.visibleSections.length > 0 && this.visibleSections.every(s => s.collapsed);
+  }
+
+  /** Replie tout, ou déplie tout si tout l'est déjà (sections affichées seulement). */
+  toggleAllCollapsed(): void {
+    const collapsed = !this.allCollapsed;
+    this.visibleSections.forEach(s => { s.collapsed = collapsed; });
+  }
+
+  private collapseIfMany(sections: RuleSection[]): RuleSection[] {
+    if (sections.length > COLLAPSE_ABOVE) sections.forEach(s => { s.collapsed = true; });
+    return sections;
   }
 
   /** Noms de section déjà utilisés — pour désactiver les suggestions en doublon. */
@@ -158,11 +297,13 @@ export class GameSystemEditComponent implements OnInit, OnDestroy {
   /** Ajoute une section avec un nom suggéré. */
   addSuggested(title: string): void {
     if (this.isSectionUsed(title)) return;
+    this.sectionFilter = '';
     this.sections.push({ title, content: '', collapsed: false });
   }
 
   /** Ajoute une section vierge (titre à remplir). */
   addBlank(): void {
+    this.sectionFilter = '';
     this.sections.push({ title: '', content: '', collapsed: false });
   }
 
@@ -254,6 +395,7 @@ export class GameSystemEditComponent implements OnInit, OnDestroy {
         target: translatedLangs.map(l => this.translate.instant('gameSystemEdit.lang.' + l)).join(', ')
       });
     }
+    this.importNote += ' ' + this.translate.instant('gameSystemEdit.importSheetHint');
   }
 
   /** Nombre de sections non vides d'une langue (badge de l'onglet). */
@@ -270,6 +412,114 @@ export class GameSystemEditComponent implements OnInit, OnDestroy {
 
   ngOnDestroy(): void {
     this.stopImportWait();
+    Object.values(this.proposalSubs).forEach(sub => sub?.unsubscribe());
+  }
+
+  // --- Proposition de champs de fiche à partir des règles -------------------
+
+  /**
+   * Règles envoyées à l'IA (fiches et sorts) : la version affichée, sinon l'autre
+   * (cf. rulesForProposal).
+   */
+  get proposalRules(): { title: string; content: string }[] {
+    const other: RulesLang = this.rulesLang === 'fr' ? 'en' : 'fr';
+    return rulesForProposal(this.sections, this.sectionsByLang[other]);
+  }
+
+  /** Sans règle, il n'y a rien à lire : le bouton de proposition est désactivé. */
+  get hasRulesForProposal(): boolean {
+    return this.proposalRules.length > 0;
+  }
+
+  /** Etat de la proposition d'une fiche (le gabarit partage passe `kind` sans type). */
+  proposal(kind: SheetKind): SheetProposalState {
+    return this.proposals[kind];
+  }
+
+  templateOf(kind: SheetKind): TemplateField[] {
+    if (kind === 'character') return this.characterTemplate;
+    return kind === 'npc' ? this.npcTemplate : this.enemyTemplate;
+  }
+
+  /**
+   * Demande à l'IA les champs de la fiche d'après les règles affichées (enregistrées ou
+   * non). Rien n'est modifié tant que l'utilisateur n'a pas choisi des champs.
+   */
+  proposeSheet(kind: SheetKind): void {
+    const sections = this.proposalRules;
+    if (this.proposals[kind].loading || !sections.length) return;
+    this.proposals[kind] = { ...emptyProposal(), loading: true };
+    this.proposalSubs[kind]?.unsubscribe();
+    this.proposalSubs[kind] = this.service.proposeSheet({
+      sheet: kind,
+      systemName: this.name.trim(),
+      sections,
+      existingFields: this.templateOf(kind).map(f => f.name?.trim()).filter((n): n is string => !!n)
+    }).subscribe({
+      next: ({ fields }) => {
+        const proposed = fields ?? [];
+        // Cochés d'office : les champs nouveaux. Ceux déjà dans la fiche restent grisés.
+        const selected = new Set(proposed
+          .filter(f => !isAlreadyInSheet(this.templateOf(kind), f.name))
+          .map(f => f.name.trim().toLowerCase()));
+        this.proposals[kind] = { ...emptyProposal(), fields: proposed, selected };
+      },
+      error: (err) => {
+        const reason = err?.error?.error;
+        this.proposals[kind] = {
+          ...emptyProposal(),
+          error: reason
+            ? this.translate.instant('gameSystemEdit.sheetFailedReason', { reason })
+            : this.translate.instant('gameSystemEdit.sheetFailed')
+        };
+      }
+    });
+  }
+
+  isInSheet(kind: SheetKind, name: string): boolean {
+    return isAlreadyInSheet(this.templateOf(kind), name);
+  }
+
+  isProposedSelected(kind: SheetKind, name: string): boolean {
+    return !this.isInSheet(kind, name) && this.proposals[kind].selected.has(name.trim().toLowerCase());
+  }
+
+  toggleProposed(kind: SheetKind, name: string): void {
+    const key = name.trim().toLowerCase();
+    const selected = this.proposals[kind].selected;
+    if (!selected.delete(key)) selected.add(key);
+  }
+
+  /** Champs cochés qui ne sont pas encore dans la fiche. */
+  selectedProposals(kind: SheetKind): SheetFieldProposal[] {
+    return (this.proposals[kind].fields ?? []).filter(f => this.isProposedSelected(kind, f.name));
+  }
+
+  /**
+   * Ajoute les champs cochés à la suite du modèle. Les champs existants ne sont ni
+   * renommés ni retirés : les fiches déjà remplies gardent tout leur contenu.
+   */
+  addSelectedProposals(kind: SheetKind): void {
+    const chosen = this.selectedProposals(kind);
+    if (!chosen.length) return;
+    const next = addProposedFields(this.templateOf(kind), chosen);
+    const added = next.length - this.templateOf(kind).length;
+    if (kind === 'character') this.characterTemplate = next;
+    else if (kind === 'npc') this.npcTemplate = next;
+    else this.enemyTemplate = next;
+    this.proposals[kind].selected = new Set<string>();
+    this.proposals[kind].added = added;
+  }
+
+  dismissProposal(kind: SheetKind): void {
+    this.proposalSubs[kind]?.unsubscribe();
+    this.proposals[kind] = emptyProposal();
+  }
+
+  /** Clé de traduction du type d'un champ proposé (libellés de l'éditeur de modèle). */
+  proposedTypeKey(type: FieldType): string {
+    if (type === 'NUMBER') return 'templateFieldsEditor.typeNumber';
+    return type === 'KEY_VALUE_LIST' ? 'templateFieldsEditor.typeKeyValue' : 'templateFieldsEditor.typeText';
   }
 
   /** Le compteur ne s'affiche qu'au-delà de quelques secondes sans nouvelle. */
@@ -361,8 +611,9 @@ export class GameSystemEditComponent implements OnInit, OnDestroy {
     });
   }
 
-  removeSection(index: number): void {
-    this.sections.splice(index, 1);
+  removeSection(section: RuleSection): void {
+    const index = this.sections.indexOf(section);
+    if (index >= 0) this.sections.splice(index, 1);
   }
 
   toggleCollapse(section: RuleSection): void {
@@ -370,9 +621,28 @@ export class GameSystemEditComponent implements OnInit, OnDestroy {
   }
 
   submit(): void {
-    if (!this.name.trim()) return;
-    if (this.hasInvalidTemplateFields()) {
-      console.warn('Champs templates invalides (noms vides ou doublons) — sauvegarde bloquee.');
+    if (!this.name.trim() || this.saving) return;
+    this.saveError = null;
+    // Un champ sans nom ou en double bloque l'enregistrement : on montre la fiche en cause.
+    const invalid = SHEET_KINDS.find(kind => this.hasInvalidList(this.templateOf(kind)));
+    if (invalid) {
+      this.saveError = 'gameSystemEdit.invalidFields';
+      this.tab = 'sheets';
+      this.selectSheet(invalid);
+      return;
+    }
+    if (this.spellsLoaded && hasInvalidField(this.spellTemplate)) {
+      this.saveError = 'spellCatalog.invalidFields';
+      this.spellView = 'fields';
+      this.selectTab('spells');
+      return;
+    }
+    const unnamed = this.spellsLoaded ? firstUnnamedSpell(this.spells) : null;
+    if (unnamed) {
+      this.saveError = 'spellCatalog.unnamedSpell';
+      this.selectTab('spells');
+      // L'onglet vient peut-être d'être affiché : on attend que son contenu existe.
+      setTimeout(() => this.spellEditor?.reveal(unnamed));
       return;
     }
     const payload = {
@@ -390,9 +660,24 @@ export class GameSystemEditComponent implements OnInit, OnDestroy {
     const req = this.id
       ? this.service.update(this.id, payload)
       : this.service.create(payload);
-    req.subscribe({
+    this.saving = true;
+    let systemSaved = false;
+    req.pipe(
+      switchMap(saved => {
+        systemSaved = true;
+        // Un système tout juste créé a maintenant un identifiant : un nouvel essai le
+        // mettra à jour au lieu d'en créer un second.
+        if (saved.id) this.id = saved.id;
+        if (!this.spellsLoaded || !saved.id) return of(saved);
+        return this.service.saveSpells(saved.id, { template: this.spellTemplate, spells: toPayload(this.spells) })
+          .pipe(map(() => saved));
+      })
+    ).subscribe({
       next: () => this.back(),
-      error: () => console.error('Erreur sauvegarde GameSystem')
+      error: () => {
+        this.saving = false;
+        this.saveError = systemSaved ? 'spellCatalog.saveFailed' : 'gameSystemEdit.saveFailed';
+      }
     });
   }
 
@@ -401,12 +686,6 @@ export class GameSystemEditComponent implements OnInit, OnDestroy {
   }
 
   /** Validation cote front : nom vide ou doublons (case-insensitive). */
-  private hasInvalidTemplateFields(): boolean {
-    return this.hasInvalidList(this.characterTemplate)
-        || this.hasInvalidList(this.npcTemplate)
-        || this.hasInvalidList(this.enemyTemplate);
-  }
-
   private hasInvalidList(fields: TemplateField[]): boolean {
     const seen = new Set<string>();
     for (const f of fields) {

@@ -1,8 +1,8 @@
-import { Component, EventEmitter, Input, OnChanges, Output, SimpleChanges } from '@angular/core';
+import { Component, EventEmitter, Input, OnChanges, OnDestroy, Output, SimpleChanges } from '@angular/core';
 
 import { TranslatePipe } from '@ngx-translate/core';
-import { LucideAngularModule, User, Drama, Swords, Dices, ExternalLink, Sparkles, Table2, Package, ChevronDown, ChevronRight, Timer, Pin, BookOpen } from 'lucide-angular';
-import { catchError, of } from 'rxjs';
+import { LucideAngularModule, User, Drama, Swords, Dices, ExternalLink, Sparkles, Table2, Package, ChevronDown, ChevronRight, Timer, Pin, BookOpen, WandSparkles } from 'lucide-angular';
+import { Subscription, catchError, of } from 'rxjs';
 import { CampaignService } from '../../services/campaign.service';
 import { CharacterService } from '../../services/character.service';
 import { NpcService } from '../../services/npc.service';
@@ -22,7 +22,10 @@ import { ClocksManagerComponent } from '../../shared/clocks-manager/clocks-manag
 import { PlaythroughFlagsManagerComponent } from '../../shared/playthrough-flags-manager/playthrough-flags-manager.component';
 import { SessionRulesPanelComponent } from '../session-rules-panel/session-rules-panel.component';
 
-type TabId = 'play' | 'rules' | 'dice' | 'tables' | 'objects' | 'characters' | 'scenes' | 'ai';
+import { CampaignSpells, CampaignSpellsService } from '../../services/campaign-spells.service';
+import { SessionSpellsPanelComponent } from '../session-spells-panel/session-spells-panel.component';
+
+type TabId = 'play' | 'rules' | 'spells' | 'dice' | 'tables' | 'objects' | 'characters' | 'scenes' | 'ai';
 
 /**
  * Panneau latéral du mode jeu : référence rapide en lecture seule.
@@ -36,11 +39,11 @@ type TabId = 'play' | 'rules' | 'dice' | 'tables' | 'objects' | 'characters' | '
  */
 @Component({
     selector: 'app-session-reference-panel',
-    imports: [LucideAngularModule, TranslatePipe, SessionDicePanelComponent, SessionAiChatPanelComponent, SessionRandomTablesPanelComponent, SessionItemCatalogsPanelComponent, ClocksManagerComponent, PlaythroughFlagsManagerComponent, SessionRulesPanelComponent],
+    imports: [LucideAngularModule, TranslatePipe, SessionDicePanelComponent, SessionAiChatPanelComponent, SessionRandomTablesPanelComponent, SessionItemCatalogsPanelComponent, ClocksManagerComponent, PlaythroughFlagsManagerComponent, SessionRulesPanelComponent, SessionSpellsPanelComponent],
     templateUrl: './session-reference-panel.component.html',
     styleUrls: ['./session-reference-panel.component.scss']
 })
-export class SessionReferencePanelComponent implements OnChanges {
+export class SessionReferencePanelComponent implements OnChanges, OnDestroy {
   readonly User = User;
   readonly Drama = Drama;
   readonly Swords = Swords;
@@ -48,6 +51,7 @@ export class SessionReferencePanelComponent implements OnChanges {
   readonly ExternalLink = ExternalLink;
   readonly Sparkles = Sparkles;
   readonly Table2 = Table2;
+  readonly WandSparkles = WandSparkles;
   readonly Package = Package;
   readonly ChevronDown = ChevronDown;
   readonly ChevronRight = ChevronRight;
@@ -76,6 +80,9 @@ export class SessionReferencePanelComponent implements OnChanges {
   characters: Character[] = [];
   npcs: Npc[] = [];
   treeData: CampaignTreeData | null = null;
+  /** Catalogue de sorts du système de la campagne : il décide si l'onglet Sorts existe. */
+  spellCatalog: CampaignSpells | null = null;
+  private spellsSub: Subscription | null = null;
 
   /** Sections PJ / PNJ repliables (onglet Personnages). */
   pjCollapsed = false;
@@ -95,8 +102,25 @@ export class SessionReferencePanelComponent implements OnChanges {
     private campaignService: CampaignService,
     private characterService: CharacterService,
     private npcService: NpcService,
-    private enemyService: EnemyService
+    private enemyService: EnemyService,
+    private campaignSpells: CampaignSpellsService
   ) {}
+
+  ngOnDestroy(): void {
+    this.spellsSub?.unsubscribe();
+  }
+
+  get hasSpells(): boolean {
+    return (this.spellCatalog?.spells.length ?? 0) > 0;
+  }
+
+  private loadSpells(): void {
+    this.spellsSub?.unsubscribe();
+    this.spellCatalog = null;
+    if (this.activeTab === 'spells') this.activeTab = 'play';
+    if (!this.campaignId) return;
+    this.spellsSub = this.campaignSpells.catalogue(this.campaignId).subscribe(catalog => { this.spellCatalog = catalog; });
+  }
 
   ngOnChanges(changes: SimpleChanges): void {
     if (changes['campaignId']) {
@@ -105,6 +129,7 @@ export class SessionReferencePanelComponent implements OnChanges {
       this.characters = [];
       this.npcs = [];
       this.treeData = null;
+      this.loadSpells();
     }
   }
 

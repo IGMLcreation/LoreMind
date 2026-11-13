@@ -1,0 +1,99 @@
+@if (method) {
+  <section class="structure" [attr.aria-busy]="busy">
+    <h2 class="structure-title">
+      <lucide-icon [img]="Compass" [size]="14"></lucide-icon>
+      {{ 'guided.structure.title' | translate:{ method: (k('name') | translate) } }}
+      <span class="structure-count">{{ 'guided.structure.progress' | translate:{ done: heldCount, total: rows.length } }}</span>
+    </h2>
+    <p class="structure-tagline">{{ k('tagline') | translate }}</p>
+
+    <ol class="role-list">
+      @for (row of rows; track row.role.id) {
+        <li class="role" [class.role--missing]="!row.scene">
+          <div class="role-head">
+            <span class="role-title">{{ k('steps.' + row.role.id + '.title') | translate }}</span>
+            @if (row.scene; as scene) {
+              <a class="role-scene" [routerLink]="sceneLink(scene)">{{ scene.name }}</a>
+              <button type="button" class="link-button" (click)="unassign(scene)" [disabled]="busy"
+                [title]="'guided.structure.unassignTitle' | translate">
+                {{ 'guided.structure.unassign' | translate }}
+              </button>
+            } @else {
+              <span class="role-missing">{{ 'guided.structure.missing' | translate }}</span>
+            }
+          </div>
+          <p class="role-why">{{ k('steps.' + row.role.id + '.why') | translate }}</p>
+          @if (!row.scene) {
+            <div class="role-actions">
+              <button type="button" class="small-button" (click)="createScene(row.role)" [disabled]="busy">
+                <lucide-icon [img]="Plus" [size]="13"></lucide-icon>
+                {{ 'guided.structure.create' | translate }}
+              </button>
+              @if (free.length > 0) {
+                <select #pick class="role-pick" (change)="assign(row.role, pick)" [disabled]="busy"
+                  [attr.aria-label]="'guided.structure.assign' | translate">
+                  <option value="">{{ 'guided.structure.assign' | translate }}</option>
+                  @for (scene of free; track scene.id) {
+                    <option [value]="scene.id">{{ scene.name }}</option>
+                  }
+                </select>
+              }
+            </div>
+          }
+        </li>
+      }
+    </ol>
+
+    @if (error) {
+      <p class="structure-error" role="alert">{{ 'guided.structure.error' | translate }}</p>
+    }
+    <footer class="structure-foot">
+      @if (free.length > 0) {
+        <span>{{ 'guided.structure.others' | translate:{ n: free.length } }}</span>
+      }
+      <button type="button" class="link-button" (click)="detach()" [disabled]="busy">
+        {{ 'guided.structure.detach' | translate }}
+      </button>
+    </footer>
+  </section>
+} @else if (!chapter.guidedMethod) {
+  <section class="structure structure--offer" [attr.aria-busy]="busy">
+    @if (!choosing) {
+      <div class="offer">
+        <p>{{ 'guided.structure.offer' | translate }}</p>
+        <button type="button" class="small-button" (click)="choosing = true">
+          <lucide-icon [img]="Compass" [size]="13"></lucide-icon>
+          {{ 'guided.structure.offerButton' | translate }}
+        </button>
+      </div>
+    } @else {
+      <h2 class="structure-title">
+        <lucide-icon [img]="Compass" [size]="14"></lucide-icon>
+        {{ 'guided.structure.applyTitle' | translate }}
+      </h2>
+      <p class="structure-tagline">{{ 'guided.structure.applyIntro' | translate }}</p>
+      <ul class="method-list">
+        @for (m of methods; track m.id) {
+          <li class="method" [class.method--suggested]="m.id === suggested">
+            <div class="method-text">
+              <span class="method-name">
+                {{ ('guided.' + m.i18nKey + '.name') | translate }}
+                @if (m.id === suggested) {
+                  <span class="method-badge">{{ 'guided.structure.suggested' | translate }}</span>
+                }
+              </span>
+              <span class="method-tagline">{{ ('guided.' + m.i18nKey + '.tagline') | translate }}</span>
+            </div>
+            <button type="button" class="small-button" (click)="apply(m)" [disabled]="busy">
+              {{ 'guided.structure.apply' | translate }}
+            </button>
+          </li>
+        }
+      </ul>
+      @if (error) {
+        <p class="structure-error" role="alert">{{ 'guided.structure.error' | translate }}</p>
+      }
+      <button type="button" class="link-button" (click)="choosing = false">{{ 'common.cancel' | translate }}</button>
+    }
+  </section>
+}

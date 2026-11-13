@@ -15,15 +15,20 @@ import { EnemyService } from '../../../services/enemy.service';
 import { PageService } from '../../../services/page.service';
 import { LayoutService } from '../../../services/layout.service';
 import { PageTitleService } from '../../../services/page-title.service';
-import { Scene, SceneBattlemap, SceneBranch, Room, SceneType, LinkType } from '../../../services/campaign.model';
+import { Chapter, Scene, SceneBattlemap, SceneBranch, Room, SceneType, LinkType, ImagePlacement } from '../../../services/campaign.model';
 import { Page } from '../../../services/page.model';
 import { Enemy } from '../../../services/enemy.model';
 import { loadCampaignTreeData, buildCampaignSidebarConfig } from '../../campaign-tree.helper';
+import { GuidedRoleHintComponent } from '../../guided/guided-role-hint.component';
+import { BlockChoice, BlockState, choicesOf, filledOf } from '../../entity-blocks';
+import { SCENE_BLOCK_LABELS, SceneBlock, addableBlocks, visibleBlocks } from '../scene-blocks';
+import { BlockAdderComponent } from '../../../shared/block-adder/block-adder.component';
 import { ExpandableSectionComponent } from '../../../shared/expandable-section/expandable-section.component';
 import { LoreLinkPickerComponent } from '../../../shared/lore-link-picker/lore-link-picker.component';
 import { EnemyLinkPickerComponent } from '../../../shared/enemy-link-picker/enemy-link-picker.component';
 import { AiChatDrawerComponent } from '../../../shared/ai-chat-drawer/ai-chat-drawer.component';
 import { ImageGalleryComponent } from '../../../shared/image-gallery/image-gallery.component';
+import { prunePlacements } from '../../../shared/image-placements/image-placement';
 import { IconPickerComponent } from '../../../shared/icon-picker/icon-picker.component';
 import { RoomsEditorComponent } from '../../../shared/rooms-editor/rooms-editor.component';
 import { EntityAssistPanelComponent } from '../../../shared/entity-assist-panel/entity-assist-panel.component';
@@ -65,7 +70,7 @@ interface BattlemapEdit {
  */
 @Component({
     selector: 'app-scene-edit',
-    imports: [ReactiveFormsModule, LucideAngularModule, ExpandableSectionComponent, LoreLinkPickerComponent, EnemyLinkPickerComponent, AiChatDrawerComponent, ImageGalleryComponent, IconPickerComponent, RoomsEditorComponent, EntityAssistPanelComponent, FileDropDirective, TranslatePipe, WritingCoachTriggerComponent, WritingReviewHintsComponent],
+    imports: [ReactiveFormsModule, BlockAdderComponent, LucideAngularModule, ExpandableSectionComponent, LoreLinkPickerComponent, EnemyLinkPickerComponent, AiChatDrawerComponent, ImageGalleryComponent, IconPickerComponent, RoomsEditorComponent, EntityAssistPanelComponent, FileDropDirective, TranslatePipe, WritingCoachTriggerComponent, WritingReviewHintsComponent, GuidedRoleHintComponent],
     templateUrl: './scene-edit.component.html',
     styleUrls: ['./scene-edit.component.scss']
 })
@@ -95,6 +100,8 @@ export class SceneEditComponent implements OnInit {
   chapterId = '';
   sceneId = '';
   scene: Scene | null = null;
+  /** Chapitre de la scène : il porte la méthode guidée dont la scène tient un rôle. */
+  chapter: Chapter | null = null;
 
   /**
    * Section à déplier d'office (query param `?focus=combat|branches|rooms|narration|choices`) — posé par
@@ -109,6 +116,8 @@ export class SceneEditComponent implements OnInit {
   availableEnemies: Enemy[] = [];
   enemyIds: string[] = [];
   illustrationImageIds: string[] = [];
+  /** Placement choisi pour certaines illustrations dans le livret PDF (bind sur app-image-gallery). */
+  illustrationPlacements: Record<string, ImagePlacement> = {};
 
   /**
    * Battlemaps Foundry de la scene : une entree par variante (Jour/Nuit, etage…).
@@ -158,6 +167,40 @@ export class SceneEditComponent implements OnInit {
   }
   get loreFilled(): boolean { return this.relatedPageIds.length > 0; }
   get dungeonFilled(): boolean { return this.rooms.length > 0; }
+
+  // ─────────────── Noyau + rubriques (voir scene-blocks.ts, campaigns/entity-blocks.ts) ───────────────
+  // Le noyau est toujours affiché ; une rubrique ne l'est que si le type de scène l'appelle,
+  // si elle a du contenu ou si l'auteur l'a demandée. Les autres attendent dans « Ajouter ».
+  readonly blocks = new BlockState<SceneBlock>();
+
+  private get filledBlocks(): SceneBlock[] {
+    return filledOf<SceneBlock>({
+      context: this.contextFilled,
+      combat: this.combatFilled,
+      rooms: this.dungeonFilled,
+      battlemap: this.battlemapFilled,
+      illustrations: this.illustrationsFilled,
+      lore: this.loreFilled,
+      purpose: !!this.form.value.purpose,
+      icon: !!this.selectedIcon
+    });
+  }
+
+  get visibleBlocks(): SceneBlock[] {
+    return visibleBlocks(this.form.value.type, this.blocks.shownBlocks, this.filledBlocks, this.focusSection);
+  }
+
+  get addableBlocks(): BlockChoice[] {
+    return choicesOf(addableBlocks(this.visibleBlocks, !!this.loreId), SCENE_BLOCK_LABELS);
+  }
+
+  shows(block: SceneBlock): boolean {
+    return this.visibleBlocks.includes(block);
+  }
+
+  addBlock(id: string): void {
+    this.blocks.add(id as SceneBlock);
+  }
 
   constructor(
     private fb: FormBuilder,
@@ -237,6 +280,7 @@ export class SceneEditComponent implements OnInit {
       takeUntilDestroyed(this.destroyRef)
     ).subscribe(({ campaign, allCampaigns, scene, chapterScenes, treeData, pages, loreId }) => {
       this.scene = scene;
+      this.chapter = (treeData.chaptersByArc[this.arcId] ?? []).find(c => c.id === this.chapterId) ?? null;
       this.pageTitleService.set(scene.name);
       this.loreId = loreId;
       this.availablePages = pages;
@@ -245,6 +289,7 @@ export class SceneEditComponent implements OnInit {
       this.enemyIds = [...(scene.enemyIds ?? [])];
       this.selectedIcon = scene.icon ?? null;
       this.illustrationImageIds = [...(scene.illustrationImageIds ?? [])];
+      this.illustrationPlacements = { ...(scene.illustrationPlacements ?? {}) };
       this.battlemaps = (scene.battlemaps ?? []).map(bm => {
         const entry: BattlemapEdit = {
           label: bm.label ?? '',
@@ -288,6 +333,8 @@ export class SceneEditComponent implements OnInit {
         tactics:              scene.tactics ?? '',
         purpose:              scene.purpose ?? ''
       });
+      // Ce qui a déjà du contenu reste affiché pendant toute l'édition, même une fois vidé.
+      this.blocks.reset(this.filledBlocks);
 
       this.layoutService.show(buildCampaignSidebarConfig(campaign, allCampaigns, treeData, this.campaignId, this.translate));
     });
@@ -314,6 +361,7 @@ export class SceneEditComponent implements OnInit {
       enemyIds:             this.enemyIds,
       relatedPageIds:       this.relatedPageIds,
       illustrationImageIds: this.illustrationImageIds,
+      illustrationPlacements: prunePlacements(this.illustrationPlacements, this.illustrationImageIds),
       // Seules les cartes portant au moins un fichier sont persistees (une entree
       // ajoutee puis laissee vide n'est pas une carte).
       battlemaps: this.battlemaps

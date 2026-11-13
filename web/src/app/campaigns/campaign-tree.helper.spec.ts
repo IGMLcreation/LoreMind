@@ -15,12 +15,25 @@ function data(partial: Partial<CampaignTreeData> = {}): CampaignTreeData {
 }
 
 describe('buildCampaignTree', () => {
-  it('produit les nœuds fixes (quêtes, PNJ, ennemis, tables, ateliers, catalogues, import) quand vide', () => {
+  it('produit les nœuds fixes (PNJ, ennemis, tables, ateliers, catalogues, import) quand vide', () => {
     const tree = buildCampaignTree('c1', data(), t);
     expect(tree.map((n) => n.id)).toEqual([
-      'quests-root', 'npcs-root', 'enemies-root', 'random-tables-root',
+      'npcs-root', 'enemies-root', 'random-tables-root',
       'notebooks-root', 'item-catalogs-root', 'import-pdf-root',
     ]);
+  });
+
+  it('quêtes annexes : le dossier reste masqué tant que la campagne ne compte aucune quête libre', () => {
+    const none = buildCampaignTree('c1', data({
+      arcs: [{ id: 'a', name: 'Hub', type: 'HUB' }] as never,
+      quests: [{ id: 'q1', name: 'Aventure du hub', arcId: 'a' }] as never,
+    }), t);
+    expect(none.some((n) => n.id === 'quests-root')).toBe(false); // une quête d'arc n'est pas annexe
+
+    const one = buildCampaignTree('c1', data({ quests: [{ id: 'q2', name: 'Annexe', arcId: null }] as never }), t);
+    const root = one.find((n) => n.id === 'quests-root')!;
+    expect(root.children!.map((c) => c.id)).toEqual(['quest-q2']);
+    expect(root.children![0].iconKey).toBe('flag');
   });
 
   it('place un nœud « Parties » en tête (avant la narration), une entrée par partie', () => {
@@ -104,9 +117,13 @@ describe('buildCampaignTree', () => {
     const hubArc = hub.find((n) => n.id === 'arc-a')!;
     expect(hubArc.children!.some((c) => c.id === 'quest-q1')).toBe(true);   // rattachée → enfant
     expect(hubArc.children!.some((c) => c.id === 'quest-q2')).toBe(false);  // transverse → pas ici
-    // HUB : on ne crée QUE des quêtes (pas de « nouveau chapitre »).
-    expect(hubArc.createActions!.map((a) => a.label)).toEqual(['campaignTree.newQuest']);
+    // HUB : on ne crée QUE des quêtes — présentées à l'auteur comme des aventures (même
+    // libellé qu'en linéaire), mais la route reste celle de la quête rattachée à l'arc.
+    expect(hubArc.createActions!.map((a) => a.label)).toEqual(['campaignTree.newChapter']);
+    expect(hubArc.createActions![0].route).toBe('/campaigns/c/quests/create');
     expect(hubArc.createActions![0].queryParams).toEqual({ arcId: 'a' });
+    // Pas de drapeau par défaut : il est réservé aux quêtes annexes.
+    expect(hubArc.children!.find((c) => c.id === 'quest-q1')!.iconKey).toBeUndefined();
 
     // LINEAR : uniquement des chapitres ; une quête même arcId=arc n'apparaît PAS sous l'arc.
     const linear = buildCampaignTree('c', data({
@@ -117,7 +134,7 @@ describe('buildCampaignTree', () => {
     expect(linArc.children!.some((c) => c.id === 'quest-q3')).toBe(false);
     expect(linArc.createActions!.map((a) => a.label)).toEqual(['campaignTree.newChapter']);
 
-    // Le nœud « Quêtes » dédié conserve son action de création.
+    // Le nœud « Quêtes annexes » dédié conserve son action de création.
     expect(hub.find((n) => n.id === 'quests-root')!.createActions![0].label).toBe('campaignTree.newQuest');
   });
 

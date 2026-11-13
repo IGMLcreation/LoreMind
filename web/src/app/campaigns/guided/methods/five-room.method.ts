@@ -36,7 +36,7 @@ export const FIVE_ROOM_METHOD: GuidedMethod = {
   id: 'five-room',
   i18nKey: 'fiveRoom',
   steps: [
-    { id: 'placement', kind: 'placement' },
+    { id: 'placement', kind: 'placement', intro: true },
     {
       id: 'frame', kind: 'form', fields: [
         { key: 'title', kind: 'text', required: true },
@@ -74,6 +74,7 @@ export const FIVE_ROOM_METHOD: GuidedMethod = {
   toDraft(answers: GuidedAnswers) {
     const location = answer(answers, 'location');
     const room = (n: number, type: SceneType): GuidedSceneSpec => ({
+      role: `room${n}`,
       name: answer(answers, `room${n}.name`) ?? '',
       description: answer(answers, `room${n}.description`),
       type,

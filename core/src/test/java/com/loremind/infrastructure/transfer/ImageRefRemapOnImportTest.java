@@ -105,7 +105,8 @@ class ImageRefRemapOnImportTest {
 
         ArcJpaEntity arc = arcRepo.save(ArcJpaEntity.builder()
                 .name("Remap Arc").campaignId(campaign.getId()).order(0)
-                .illustrationImageIds(new ArrayList<>(List.of(oldImageRef))).build());
+                .illustrationImageIds(new ArrayList<>(List.of(oldImageRef)))
+                .illustrationPlacements(new java.util.HashMap<>(java.util.Map.of(oldImageRef, "FADE_BOTTOM"))).build());
         ChapterJpaEntity chapter = chapterRepo.save(ChapterJpaEntity.builder()
                 .name("Remap Chapter").arcId(arc.getId()).order(0).build());
 
@@ -173,6 +174,8 @@ class ImageRefRemapOnImportTest {
                 .filter(a -> "Remap Arc".equals(a.getName()) && !a.getId().equals(arc.getId()))
                 .findFirst().orElseThrow();
         assertEquals(List.of(newImageRef), importedArc.getIllustrationImageIds(), "illustration Arc remappée");
+        assertEquals(java.util.Map.of(newImageRef, "FADE_BOTTOM"), importedArc.getIllustrationPlacements(),
+                "placement de l'illustration : même placement, clé remappée vers la nouvelle image");
 
         // Scène importée : illustration + battlemap (fichier) + images de salle remappées.
         SceneJpaEntity importedScene = sceneRepo.findAll().stream()

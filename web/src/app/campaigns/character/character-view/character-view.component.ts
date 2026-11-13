@@ -16,9 +16,11 @@ import { AiChatDrawerComponent } from '../../../shared/ai-chat-drawer/ai-chat-dr
  * Vue lecture seule "WorldAnvil" d'une fiche PJ.
  * Route : /campaigns/:campaignId/playthroughs/:playthroughId/characters/:characterId
  */
+import { SheetSpellsComponent } from '../../sheet-spells/sheet-spells.component';
+
 @Component({
     selector: 'app-character-view',
-    imports: [LucideAngularModule, TranslatePipe, PersonaViewComponent, AiChatDrawerComponent],
+    imports: [LucideAngularModule, TranslatePipe, PersonaViewComponent, SheetSpellsComponent, AiChatDrawerComponent],
     templateUrl: './character-view.component.html',
     styleUrls: ['./character-view.component.scss']
 })

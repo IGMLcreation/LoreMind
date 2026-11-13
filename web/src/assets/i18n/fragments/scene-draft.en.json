@@ -1,7 +1,7 @@
 {
   "sceneDraft": {
     "button": "Generate scenes",
-    "hint": "The co-GM suggests several scenes for this chapter. Tick the ones to keep; they are created in the chapter (you can refine them afterwards).",
+    "hint": "The co-GM suggests several scenes for this adventure. Tick the ones to keep; they are created in the adventure (you can refine them afterwards).",
     "instructionPlaceholder": "Optional instruction (e.g. \"an infiltration, a fight, then a reveal\")…",
     "countLabel": "How many",
     "generate": "Suggest scenes",

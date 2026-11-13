@@ -82,6 +82,7 @@ export const VILLAIN_PLAN_METHOD: GuidedMethod = {
         gmNotes: plan.length ? plan.join('\n') : null
       },
       scenes: STEPS.map(n => ({
+        role: `step${n}`,
         name: answer(answers, `step${n}.name`) ?? '',
         description: answer(answers, `step${n}.action`),
         type: NATURE_TO_TYPE[answers[`step${n}.nature`]] ?? NATURE_TO_TYPE[FIRST_NATURE[n]],

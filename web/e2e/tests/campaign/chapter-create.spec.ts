@@ -25,12 +25,12 @@ test.describe('Chapter creation', () => {
     const chapterName = `Chapitre ${Date.now()}`;
 
     await page.goto(`/campaigns/${campaign.id}/arcs/${arc.id}/chapters/create`);
-    await expect(page.getByRole('heading', { name: /Créer un nouveau chapitre/i })).toBeVisible();
+    await expect(page.getByRole('heading', { name: /Créer une nouvelle aventure/i })).toBeVisible();
 
-    await page.getByLabel(/Nom du chapitre/i).fill(chapterName);
+    await page.getByLabel(/Nom de l'aventure/i).fill(chapterName);
     await page.getByLabel(/Description/i).fill('Synopsis du chapitre');
 
-    await page.getByRole('button', { name: /^Créer le chapitre$/i }).click();
+    await page.getByRole('button', { name: /^Créer l'aventure$/i }).click();
 
     await expect(page).toHaveURL(
       new RegExp(`/campaigns/${campaign.id}/arcs/${arc.id}/chapters/\\d+$`),
@@ -45,10 +45,10 @@ test.describe('Chapter creation', () => {
   test('submit is disabled when name is empty', async ({ page }) => {
     await page.goto(`/campaigns/${campaign.id}/arcs/${arc.id}/chapters/create`);
 
-    const submit = page.getByRole('button', { name: /^Créer le chapitre$/i });
+    const submit = page.getByRole('button', { name: /^Créer l'aventure$/i });
     await expect(submit).toBeDisabled();
 
-    await page.getByLabel(/Nom du chapitre/i).fill('OK');
+    await page.getByLabel(/Nom de l'aventure/i).fill('OK');
     await expect(submit).toBeEnabled();
   });
 });

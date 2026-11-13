@@ -15,15 +15,18 @@ import { EnemyService } from '../../../services/enemy.service';
 import { PageService } from '../../../services/page.service';
 import { LayoutService } from '../../../services/layout.service';
 import { PageTitleService } from '../../../services/page-title.service';
-import { Quest, QuestCreate, Prerequisite, QuestNodeRef, Chapter, Scene } from '../../../services/campaign.model';
+import { Quest, QuestCreate, Prerequisite, QuestNodeRef, Chapter, Scene, ImagePlacement } from '../../../services/campaign.model';
 import { Page } from '../../../services/page.model';
 import { loadCampaignTreeData, buildCampaignSidebarConfig } from '../../campaign-tree.helper';
 import { IconPickerComponent } from '../../../shared/icon-picker/icon-picker.component';
 import { ExpandableSectionComponent } from '../../../shared/expandable-section/expandable-section.component';
+import { BlockAdderComponent } from '../../../shared/block-adder/block-adder.component';
+import { QUEST_BLOCKS, QUEST_BLOCK_LABELS, QuestBlock, BlockChoice, BlockState, addableOf, choicesOf, filledOf, visibleOf } from '../../entity-blocks';
 import { PrerequisiteEditorComponent } from '../../../shared/prerequisite-editor/prerequisite-editor.component';
 import { NodePickerComponent } from '../../../shared/node-picker/node-picker.component';
 import { LoreLinkPickerComponent } from '../../../shared/lore-link-picker/lore-link-picker.component';
 import { ImageGalleryComponent } from '../../../shared/image-gallery/image-gallery.component';
+import { prunePlacements } from '../../../shared/image-placements/image-placement';
 import { CAMPAIGN_ICON_OPTIONS } from '../../campaign-icons';
 import { ConfirmDialogService } from '../../../shared/confirm-dialog/confirm-dialog.service';
 
@@ -37,7 +40,7 @@ import { ConfirmDialogService } from '../../../shared/confirm-dialog/confirm-dia
  */
 @Component({
     selector: 'app-quest-edit',
-    imports: [ReactiveFormsModule, LucideAngularModule, IconPickerComponent, ExpandableSectionComponent, PrerequisiteEditorComponent, NodePickerComponent, LoreLinkPickerComponent, ImageGalleryComponent, TranslatePipe],
+    imports: [ReactiveFormsModule, BlockAdderComponent, LucideAngularModule, IconPickerComponent, ExpandableSectionComponent, PrerequisiteEditorComponent, NodePickerComponent, LoreLinkPickerComponent, ImageGalleryComponent, TranslatePipe],
     templateUrl: './quest-edit.component.html',
     styleUrls: ['./quest-edit.component.scss']
 })
@@ -70,6 +73,8 @@ export class QuestEditComponent implements OnInit {
   scenes: Scene[] = [];
 
   illustrationImageIds: string[] = [];
+  /** Placement choisi pour certaines illustrations dans le livret PDF (bind sur app-image-placements). */
+  illustrationPlacements: Record<string, ImagePlacement> = {};
   relatedPageIds: string[] = [];
   loreId: string | null = null;
   availablePages: Page[] = [];
@@ -92,6 +97,37 @@ export class QuestEditComponent implements OnInit {
   get nodesFilled(): boolean { return this.nodes.length > 0; }
   get illustrationsFilled(): boolean { return this.illustrationImageIds.length > 0; }
   get loreFilled(): boolean { return this.relatedPageIds.length > 0; }
+
+  // ─────────────── Noyau + rubriques (voir campaigns/entity-blocks.ts) ───────────────
+  // Le noyau est toujours affiché ; une rubrique ne l'est que si elle a du contenu ou si
+  // l'auteur l'a demandée. Les autres attendent dans « Ajouter une rubrique ».
+  readonly blocks = new BlockState<QuestBlock>();
+
+  private get filledBlocks(): QuestBlock[] {
+    return filledOf<QuestBlock>({
+      nodes: this.nodesFilled,
+      gmNotes: this.gmNotesFilled,
+      illustrations: this.illustrationsFilled,
+      lore: this.loreFilled,
+      icon: !!this.selectedIcon
+    });
+  }
+
+  get visibleBlocks(): QuestBlock[] {
+    return visibleOf(QUEST_BLOCKS, [], this.blocks.shownBlocks, this.filledBlocks);
+  }
+
+  get addableBlocks(): BlockChoice[] {
+    return choicesOf(addableOf<QuestBlock>(QUEST_BLOCKS, this.visibleBlocks, [...(this.isAttached ? ['nodes' as const] : []), ...(this.loreId ? [] : ['lore' as const])]), QUEST_BLOCK_LABELS);
+  }
+
+  shows(block: QuestBlock): boolean {
+    return this.visibleBlocks.includes(block);
+  }
+
+  addBlock(id: string): void {
+    this.blocks.add(id as QuestBlock);
+  }
 
   constructor(
     private fb: FormBuilder,
@@ -164,6 +200,7 @@ export class QuestEditComponent implements OnInit {
         this.nodes = allNodes.filter(n => !this.containerNodes.includes(n));
         this.relatedPageIds = [...(current.relatedPageIds ?? [])];
         this.illustrationImageIds = [...(current.illustrationImageIds ?? [])];
+        this.illustrationPlacements = { ...(current.illustrationPlacements ?? {}) };
         this.pageTitleService.set(current.name);
         this.form.patchValue({
           name:             current.name,
@@ -177,6 +214,9 @@ export class QuestEditComponent implements OnInit {
       this.campaignFlagService.listReferenced(this.campaignId).subscribe({
         next: names => this.availableFlagNames = names
       });
+
+      // Ce qui a déjà du contenu reste affiché pendant toute l'édition, même une fois vidé.
+      this.blocks.reset(this.filledBlocks);
 
       this.layoutService.show(buildCampaignSidebarConfig(campaign, allCampaigns, treeData, this.campaignId, this.translate));
     });
@@ -199,7 +239,8 @@ export class QuestEditComponent implements OnInit {
       playerObjectives:     this.form.value.playerObjectives,
       narrativeStakes:      this.form.value.narrativeStakes,
       relatedPageIds:       this.relatedPageIds,
-      illustrationImageIds: this.illustrationImageIds
+      illustrationImageIds: this.illustrationImageIds,
+      illustrationPlacements: prunePlacements(this.illustrationPlacements, this.illustrationImageIds)
     };
 
     const op$ = this.questId

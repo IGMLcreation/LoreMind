@@ -18,6 +18,8 @@
   </div>
 
   <app-persona-view [persona]="character" [templateFields]="templateFields"></app-persona-view>
+
+  <app-sheet-spells mode="view" sheet="character" [campaignId]="campaignId" [ownerId]="characterId"></app-sheet-spells>
 </div>
 
 @if (characterId && campaignId) {

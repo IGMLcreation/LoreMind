@@ -40,6 +40,19 @@
     "lightboxAria": "Full-screen image",
     "lightboxAlt": "Enlarged image"
   },
+  "imagePlacement": {
+    "title": "Placement in the PDF booklet",
+    "hint": "Only affects the PDF booklet, \"Parchment\" theme. The \"Classic\" theme ignores this setting (images stay in the text); print mode replaces blended or full-page images with a banner or an ordinary image.",
+    "rowLabel": "Image {{n}}",
+    "options": {
+      "AUTO": "Automatic",
+      "IN_TEXT": "In the text",
+      "BANNER": "Opening banner",
+      "FULL_PAGE": "Full page, as an opener",
+      "FADE_TOP": "Blended into the top of the page, as an opener",
+      "FADE_BOTTOM": "Blended into the bottom of the last page"
+    }
+  },
   "imageBlock": {
     "prev": "Previous image",
     "next": "Next image",

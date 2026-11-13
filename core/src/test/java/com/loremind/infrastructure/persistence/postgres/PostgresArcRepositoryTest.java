@@ -44,6 +44,7 @@ class PostgresArcRepositoryTest {
                 .themes("trahison").stakes("survie").gmNotes("secret").rewards("artefact").resolution("couronnement")
                 .relatedPageIds(List.of("page-1"))
                 .illustrationImageIds(List.of("img-a", "img-b"))
+                .illustrationPlacements(java.util.Map.of("img-b", "FADE_BOTTOM"))
                 .build();
 
         Arc saved = repository.save(arc);
@@ -55,6 +56,7 @@ class PostgresArcRepositoryTest {
         assertEquals("secret", r.getGmNotes());
         assertEquals(List.of("page-1"), r.getRelatedPageIds());
         assertEquals(2, r.getIllustrationImageIds().size());
+        assertEquals(java.util.Map.of("img-b", "FADE_BOTTOM"), r.getIllustrationPlacements());
     }
 
     @Test
@@ -84,5 +86,6 @@ class PostgresArcRepositoryTest {
         assertNotNull(r.getRelatedPageIds());
         assertTrue(r.getRelatedPageIds().isEmpty());
         assertTrue(r.getIllustrationImageIds().isEmpty());
+        assertTrue(r.getIllustrationPlacements().isEmpty());
     }
 }

@@ -9,198 +9,372 @@
       <lucide-icon [img]="Dices" [size]="22"></lucide-icon>
       {{ (id ? 'gameSystemEdit.editTitle' : 'gameSystemEdit.createTitle') | translate }}
     </h1>
+    @if (id && name.trim()) {
+      <p class="gse-system-name">{{ name }}</p>
+    }
+  </div>
+
+  <!-- Un onglet par partie du système : la présentation, les règles, la structure des fiches.
+       Pas de compteur sur les onglets : un nombre de champs se lirait comme un nombre de fiches. Tout reste
+       dans le même formulaire : changer d'onglet ne perd rien, et « Enregistrer » enregistre tout. -->
+  <div class="gse-tabs" role="tablist" [attr.aria-label]="'gameSystemEdit.tabsLabel' | translate">
+    @for (t of tabs; track t) {
+      <button type="button" role="tab" class="gse-tab" [class.active]="tab === t"
+        [attr.aria-selected]="tab === t" (click)="selectTab(t)">
+        <lucide-icon [img]="tabIcon(t)" [size]="15"></lucide-icon>
+        {{ ('gameSystemEdit.tabs.' + t) | translate }}
+      </button>
+    }
   </div>
 
   <div class="gse-form">
 
-    <div class="field">
-      <label for="gs-name">{{ 'gameSystemEdit.nameLabel' | translate }}</label>
-      <input id="gs-name" type="text" [(ngModel)]="name" name="name" [placeholder]="'gameSystemEdit.namePlaceholder' | translate" />
-    </div>
+    @switch (tab) {
 
-    <div class="field">
-      <label for="gs-description">{{ 'gameSystemEdit.descriptionLabel' | translate }}</label>
-      <textarea id="gs-description" [(ngModel)]="description" name="description" rows="2" [placeholder]="'gameSystemEdit.descriptionPlaceholder' | translate"></textarea>
-    </div>
+      <!-- ─── Présentation ─────────────────────────────────────── -->
+      @case ('general') {
+        <div class="tab-panel" role="tabpanel">
+          <div class="field">
+            <label for="gs-name">{{ 'gameSystemEdit.nameLabel' | translate }}</label>
+            <input id="gs-name" type="text" [(ngModel)]="name" name="name" [placeholder]="'gameSystemEdit.namePlaceholder' | translate" />
+          </div>
 
-    <div class="field">
-      <label for="gs-author">{{ 'gameSystemEdit.authorLabel' | translate }}</label>
-      <input id="gs-author" type="text" [(ngModel)]="author" name="author" [placeholder]="'gameSystemEdit.authorPlaceholder' | translate" />
-    </div>
+          <div class="field">
+            <label for="gs-description">{{ 'gameSystemEdit.descriptionLabel' | translate }}</label>
+            <textarea id="gs-description" [(ngModel)]="description" name="description" rows="2" [placeholder]="'gameSystemEdit.descriptionPlaceholder' | translate"></textarea>
+          </div>
 
-    <!-- Sections de règles -->
-    <div class="sections-area">
-      <h2 class="sections-title">{{ 'gameSystemEdit.rulesTitle' | translate }}</h2>
-      <p class="sections-hint">{{ 'gameSystemEdit.rulesHint' | translate }}</p>
-
-      <!-- Import d'un PDF de règles : l'IA propose un découpage en sections,
-      que l'utilisateur révise ci-dessous avant d'enregistrer. -->
-      <div class="import-row">
-        <input #pdfInput type="file" accept="application/pdf,.pdf" hidden (change)="onPdfSelected($event)" />
-        <button type="button" class="btn-import" [disabled]="importing" (click)="pdfInput.click()">
-          <lucide-icon [img]="Upload" [size]="14"></lucide-icon>
-          {{ (importing ? 'gameSystemEdit.importInProgress' : 'gameSystemEdit.importButton') | translate }}
-        </button>
-        @if (!importing) {
-          <span class="import-hint">{{ 'gameSystemEdit.importHint' | translate }}</span>
-        }
-      </div>
-
-      <!-- Progression live de l'import (étape + barre + sections trouvées). -->
-      @if (importing) {
-        <div class="import-progress">
-          <p class="import-phase">{{ importPhase }}</p>
-          @if (importProgress) {
-            <div class="progress-bar">
-              <div class="progress-fill"
-                [style.width.%]="importProgress.total ? (importProgress.current / importProgress.total) * 100 : 0">
-              </div>
-            </div>
-          }
-          @if (importStatus) {
-            <p class="import-status" role="status">{{ importStatus }}</p>
-          }
-          @if (importWaitLabel) {
-            <p class="import-waiting">{{ 'gameSystemEdit.importWaiting' | translate:{ time: importWaitLabel } }}</p>
-          }
-          @if (importFound.length) {
-            <p class="import-found">
-              {{ 'gameSystemEdit.sectionsFound' | translate:{ titles: importFound.join(' · ') } }}
-            </p>
-          }
+          <div class="field">
+            <label for="gs-author">{{ 'gameSystemEdit.authorLabel' | translate }}</label>
+            <input id="gs-author" type="text" [(ngModel)]="author" name="author" [placeholder]="'gameSystemEdit.authorPlaceholder' | translate" />
+          </div>
         </div>
       }
 
-      @if (importNote) {
-        <p class="import-note">{{ importNote }}</p>
-      }
-      @if (importError) {
-        <p class="import-error">{{ importError }}</p>
-      }
+      <!-- ─── Règles ───────────────────────────────────────────── -->
+      @case ('rules') {
+        <div class="tab-panel" role="tabpanel">
+          <h2 class="sections-title">{{ 'gameSystemEdit.rulesTitle' | translate }}</h2>
+          <p class="sections-hint">{{ 'gameSystemEdit.rulesHint' | translate }}</p>
 
-      <!-- Règles en deux langues : un onglet par version (l'import d'un PDF remplit les deux). -->
-      <div class="rules-langs" role="tablist" [attr.aria-label]="'gameSystemEdit.langTabs' | translate">
-        @for (lang of rulesLangs; track lang) {
-          <button type="button" role="tab" class="rules-lang" [class.active]="rulesLang === lang"
-            [attr.aria-selected]="rulesLang === lang" (click)="rulesLang = lang">
-            {{ ('gameSystemEdit.lang.' + lang) | translate }}
-            <span class="rules-lang-count">{{ sectionCount(lang) }}</span>
-          </button>
-        }
-      </div>
-      <p class="sections-hint">{{ 'gameSystemEdit.langHint' | translate }}</p>
+          <!-- Import d'un PDF de règles : l'IA propose un découpage en sections,
+          que l'utilisateur révise ci-dessous avant d'enregistrer. -->
+          <div class="import-row">
+            <input #pdfInput type="file" accept="application/pdf,.pdf" hidden (change)="onPdfSelected($event)" />
+            <button type="button" class="btn-import" [disabled]="importing" (click)="pdfInput.click()">
+              <lucide-icon [img]="Upload" [size]="14"></lucide-icon>
+              {{ (importing ? 'gameSystemEdit.importInProgress' : 'gameSystemEdit.importButton') | translate }}
+            </button>
+            @if (!importing) {
+              <span class="import-hint">{{ 'gameSystemEdit.importHint' | translate }}</span>
+            }
+          </div>
 
-      <div class="section-list">
-        @for (section of sections; track section; let i = $index) {
-          <div class="section-card" [class.collapsed]="section.collapsed">
-            <div class="section-head">
-              <button type="button" class="btn-collapse" (click)="toggleCollapse(section)">
-                <lucide-icon [img]="section.collapsed ? ChevronRight : ChevronDown" [size]="16"></lucide-icon>
-              </button>
-              <input
-                type="text"
-                class="section-title-input"
-                [(ngModel)]="section.title"
-                [name]="'title-' + i"
-                [placeholder]="'gameSystemEdit.sectionTitlePlaceholder' | translate"
-                />
-                <button type="button" class="btn-remove" (click)="removeSection(i)" [title]="'gameSystemEdit.removeSection' | translate">
-                  <lucide-icon [img]="Trash2" [size]="14"></lucide-icon>
-                </button>
-              </div>
-              @if (!section.collapsed) {
-                <textarea
-                  class="section-content"
-                  [(ngModel)]="section.content"
-                  [name]="'content-' + i"
-                  rows="6"
-                  [placeholder]="'gameSystemEdit.sectionContentPlaceholder' | translate"
-                ></textarea>
+          <!-- Progression live de l'import (étape + barre + sections trouvées). -->
+          @if (importing) {
+            <div class="import-progress">
+              <p class="import-phase">{{ importPhase }}</p>
+              @if (importProgress) {
+                <div class="progress-bar">
+                  <div class="progress-fill"
+                    [style.width.%]="importProgress.total ? (importProgress.current / importProgress.total) * 100 : 0">
+                  </div>
+                </div>
+              }
+              @if (importStatus) {
+                <p class="import-status" role="status">{{ importStatus }}</p>
+              }
+              @if (importWaitLabel) {
+                <p class="import-waiting">{{ 'gameSystemEdit.importWaiting' | translate:{ time: importWaitLabel } }}</p>
+              }
+              @if (importFound.length) {
+                <p class="import-found">
+                  {{ 'gameSystemEdit.sectionsFound' | translate:{ titles: importFound.join(' · ') } }}
+                </p>
               }
             </div>
           }
 
-          @if (sections.length === 0) {
-            <div class="empty-hint">
-              {{ 'gameSystemEdit.noSections' | translate }}
-            </div>
+          @if (importNote) {
+            <p class="import-note">{{ importNote }}</p>
           }
-        </div>
-
-        <div class="add-row">
-          <span class="add-label">{{ 'gameSystemEdit.addSection' | translate }}</span>
-          @for (name of suggestedSections; track name) {
-            <button
-              type="button"
-              class="chip"
-              [class.disabled]="isSectionUsed(name)"
-              (click)="addSuggested(name)"
-              [disabled]="isSectionUsed(name)">
-              <lucide-icon [img]="Plus" [size]="12"></lucide-icon>
-              {{ name }}
-            </button>
+          @if (importError) {
+            <p class="import-error">{{ importError }}</p>
           }
-          <button type="button" class="chip chip-custom" (click)="addBlank()">
-            <lucide-icon [img]="Plus" [size]="12"></lucide-icon>
-            {{ 'gameSystemEdit.addOther' | translate }}
-          </button>
-        </div>
-      </div>
 
-      <!-- Templates de fiches PJ/PNJ -->
-      <div class="templates-area">
-        <h2 class="sections-title">{{ 'gameSystemEdit.charactersTitle' | translate }}</h2>
-        <p class="sections-hint">{{ 'gameSystemEdit.charactersHint' | translate }}</p>
-
-        <app-template-fields-editor
-          [label]="'gameSystemEdit.pcFieldsLabel' | translate"
-          [hint]="'gameSystemEdit.pcFieldsHint' | translate"
-          [fields]="characterTemplate"
-          [suggestions]="characterFieldSuggestions"
-          (fieldsChange)="characterTemplate = $event">
-        </app-template-fields-editor>
-
-        <app-template-fields-editor
-          [label]="'gameSystemEdit.npcFieldsLabel' | translate"
-          [hint]="'gameSystemEdit.npcFieldsHint' | translate"
-          [fields]="npcTemplate"
-          [suggestions]="npcFieldSuggestions"
-          (fieldsChange)="npcTemplate = $event">
-        </app-template-fields-editor>
-
-        @if (id) {
-          <div class="structure-import">
-            <button type="button" class="btn-secondary" [disabled]="importingStructure" (click)="structureInput.click()">
-              <lucide-icon [img]="Upload" [size]="14"></lucide-icon>
-              {{ (importingStructure ? 'gameSystemEdit.structureImporting' : 'gameSystemEdit.structureImport') | translate }}
-            </button>
-            <input #structureInput type="file" accept=".json,application/json" hidden (change)="onStructureSelected($event)" />
-            @if (foundryActorType) {
-              <span class="structure-actor-type">{{ 'gameSystemEdit.structureActorType' | translate:{ type: foundryActorType } }}</span>
-            }
-            @if (importStructureError) {
-              <span class="structure-error">{{ importStructureError }}</span>
+          <!-- Règles en deux langues : un onglet par version (l'import d'un PDF remplit les deux). -->
+          <div class="rules-langs" role="tablist" [attr.aria-label]="'gameSystemEdit.langTabs' | translate">
+            @for (lang of rulesLangs; track lang) {
+              <button type="button" role="tab" class="rules-lang" [class.active]="rulesLang === lang"
+                [attr.aria-selected]="rulesLang === lang" (click)="rulesLang = lang">
+                {{ ('gameSystemEdit.lang.' + lang) | translate }}
+                <span class="rules-lang-count">{{ sectionCount(lang) }}</span>
+              </button>
             }
           </div>
-        }
+          <p class="sections-hint">{{ 'gameSystemEdit.langHint' | translate }}</p>
 
-        <app-template-fields-editor
-          [label]="'gameSystemEdit.enemyFieldsLabel' | translate"
-          [hint]="'gameSystemEdit.enemyFieldsHint' | translate"
-          [fields]="enemyTemplate"
-          [suggestions]="enemyFieldSuggestions"
-          (fieldsChange)="enemyTemplate = $event">
-        </app-template-fields-editor>
-      </div>
+          <!-- Un livre importé fait vite cinquante sections : on les retrouve par leur titre ou
+               leur texte, et on les replie d'un clic. -->
+          @if (sections.length > 1) {
+            <div class="rules-toolbar">
+              <div class="rules-search">
+                <lucide-icon [img]="Search" [size]="14"></lucide-icon>
+                <input type="search" [(ngModel)]="sectionFilter" name="section-filter"
+                  [placeholder]="'gameSystemEdit.sectionFilterPlaceholder' | translate"
+                  [attr.aria-label]="'gameSystemEdit.sectionFilterPlaceholder' | translate" />
+              </div>
+              @if (sectionFilter.trim()) {
+                <span class="import-hint" role="status">
+                  {{ 'gameSystemEdit.sectionFilterCount' | translate:{ shown: visibleSections.length, total: sections.length } }}
+                </span>
+              }
+              <button type="button" class="link-button" (click)="toggleAllCollapsed()">
+                {{ (allCollapsed ? 'gameSystemEdit.expandAll' : 'gameSystemEdit.collapseAll') | translate }}
+              </button>
+            </div>
+          }
 
-      <div class="actions">
-        <button type="button" class="btn-primary" [disabled]="!name.trim()" (click)="submit()">
-          <lucide-icon [img]="Save" [size]="16"></lucide-icon>
-          {{ (id ? 'common.save' : 'common.create') | translate }}
-        </button>
-        <button type="button" class="btn-secondary" (click)="back()">{{ 'common.cancel' | translate }}</button>
-      </div>
+          <div class="section-list">
+            @for (section of visibleSections; track section; let i = $index) {
+              <div class="section-card" [class.collapsed]="section.collapsed">
+                <div class="section-head">
+                  <button type="button" class="btn-collapse" (click)="toggleCollapse(section)"
+                    [attr.aria-expanded]="!section.collapsed">
+                    <lucide-icon [img]="section.collapsed ? ChevronRight : ChevronDown" [size]="16"></lucide-icon>
+                  </button>
+                  <input
+                    type="text"
+                    class="section-title-input"
+                    [(ngModel)]="section.title"
+                    [name]="'title-' + i"
+                    [placeholder]="'gameSystemEdit.sectionTitlePlaceholder' | translate"
+                    />
+                  @if (section.collapsed && section.content.trim()) {
+                    <span class="section-size">{{ 'gameSystemEdit.sectionSize' | translate:{ count: section.content.trim().length } }}</span>
+                  }
+                  <button type="button" class="btn-remove" (click)="removeSection(section)" [title]="'gameSystemEdit.removeSection' | translate">
+                    <lucide-icon [img]="Trash2" [size]="14"></lucide-icon>
+                  </button>
+                </div>
+                @if (!section.collapsed) {
+                  <textarea
+                    class="section-content"
+                    [(ngModel)]="section.content"
+                    [name]="'content-' + i"
+                    rows="6"
+                    [placeholder]="'gameSystemEdit.sectionContentPlaceholder' | translate"
+                  ></textarea>
+                }
+              </div>
+            }
 
+            @if (sections.length === 0) {
+              <div class="empty-hint">
+                {{ 'gameSystemEdit.noSections' | translate }}
+              </div>
+            } @else if (visibleSections.length === 0) {
+              <div class="empty-hint">
+                {{ 'gameSystemEdit.sectionFilterEmpty' | translate }}
+              </div>
+            }
+          </div>
+
+          <div class="add-row">
+            <span class="add-label">{{ 'gameSystemEdit.addSection' | translate }}</span>
+            @for (name of suggestedSections; track name) {
+              <button
+                type="button"
+                class="chip"
+                [class.disabled]="isSectionUsed(name)"
+                (click)="addSuggested(name)"
+                [disabled]="isSectionUsed(name)">
+                <lucide-icon [img]="Plus" [size]="12"></lucide-icon>
+                {{ name }}
+              </button>
+            }
+            <button type="button" class="chip chip-custom" (click)="addBlank()">
+              <lucide-icon [img]="Plus" [size]="12"></lucide-icon>
+              {{ 'gameSystemEdit.addOther' | translate }}
+            </button>
+          </div>
+        </div>
+      }
+
+      <!-- ─── Structure des fiches (PJ / PNJ / Ennemi) ─────────── -->
+      @case ('sheets') {
+        <div class="tab-panel" role="tabpanel">
+          <h2 class="sections-title">{{ 'gameSystemEdit.charactersTitle' | translate }}</h2>
+          <p class="sections-hint">{{ 'gameSystemEdit.charactersHint' | translate }}</p>
+
+          <div class="rules-langs" role="tablist" [attr.aria-label]="'gameSystemEdit.sheetTabsLabel' | translate">
+            @for (kind of sheetKinds; track kind) {
+              <button type="button" role="tab" class="rules-lang" [class.active]="sheetKind === kind"
+                [attr.aria-selected]="sheetKind === kind" (click)="selectSheet(kind)">
+                {{ ('gameSystemEdit.sheetTabs.' + kind) | translate }}
+              </button>
+            }
+          </div>
+
+          <div class="templates-area">
+            @switch (sheetKind) {
+              @case ('character') {
+                <app-template-fields-editor
+                  [label]="'gameSystemEdit.pcFieldsLabel' | translate"
+                  [hint]="'gameSystemEdit.pcFieldsHint' | translate"
+                  [fields]="characterTemplate"
+                  [suggestions]="characterFieldSuggestions"
+                  (fieldsChange)="characterTemplate = $event">
+                </app-template-fields-editor>
+                <ng-container *ngTemplateOutlet="sheetProposal; context: { kind: 'character' }"></ng-container>
+              }
+              @case ('npc') {
+                <app-template-fields-editor
+                  [label]="'gameSystemEdit.npcFieldsLabel' | translate"
+                  [hint]="'gameSystemEdit.npcFieldsHint' | translate"
+                  [fields]="npcTemplate"
+                  [suggestions]="npcFieldSuggestions"
+                  (fieldsChange)="npcTemplate = $event">
+                </app-template-fields-editor>
+                <ng-container *ngTemplateOutlet="sheetProposal; context: { kind: 'npc' }"></ng-container>
+              }
+              @case ('enemy') {
+                @if (id) {
+                  <div class="structure-import">
+                    <button type="button" class="btn-secondary" [disabled]="importingStructure" (click)="structureInput.click()">
+                      <lucide-icon [img]="Upload" [size]="14"></lucide-icon>
+                      {{ (importingStructure ? 'gameSystemEdit.structureImporting' : 'gameSystemEdit.structureImport') | translate }}
+                    </button>
+                    <input #structureInput type="file" accept=".json,application/json" hidden (change)="onStructureSelected($event)" />
+                    @if (foundryActorType) {
+                      <span class="structure-actor-type">{{ 'gameSystemEdit.structureActorType' | translate:{ type: foundryActorType } }}</span>
+                    }
+                    @if (importStructureError) {
+                      <span class="structure-error">{{ importStructureError }}</span>
+                    }
+                  </div>
+                }
+
+                <app-template-fields-editor
+                  [label]="'gameSystemEdit.enemyFieldsLabel' | translate"
+                  [hint]="'gameSystemEdit.enemyFieldsHint' | translate"
+                  [fields]="enemyTemplate"
+                  [suggestions]="enemyFieldSuggestions"
+                  (fieldsChange)="enemyTemplate = $event">
+                </app-template-fields-editor>
+                <ng-container *ngTemplateOutlet="sheetProposal; context: { kind: 'enemy' }"></ng-container>
+              }
+            }
+          </div>
+        </div>
+      }
+
+      <!-- ─── Sorts (catalogue, champs d'un sort) ──────────────── -->
+      @case ('spells') {
+        <div class="tab-panel" role="tabpanel">
+          @if (spellsLoadFailed) {
+            <p class="import-error" role="alert">{{ 'spellCatalog.loadFailed' | translate }}</p>
+          } @else if (!spellsLoaded) {
+            <p class="sections-hint" role="status">{{ 'spellCatalog.loading' | translate }}</p>
+          } @else {
+            <app-spell-catalog-editor [(spells)]="spells" [(template)]="spellTemplate" [(view)]="spellView"
+              [rules]="proposalRules" [systemName]="name">
+            </app-spell-catalog-editor>
+          }
+        </div>
+      }
+    }
+
+    <!-- Toujours visible : un seul enregistrement pour tous les onglets. -->
+    <div class="actions">
+      <button type="button" class="btn-primary" [disabled]="!name.trim() || saving" (click)="submit()">
+        <lucide-icon [img]="Save" [size]="16"></lucide-icon>
+        {{ (id ? 'common.save' : 'common.create') | translate }}
+      </button>
+      <button type="button" class="btn-secondary" (click)="back()">{{ 'common.cancel' | translate }}</button>
+      @if (!name.trim()) {
+        <span class="actions-hint">
+          {{ 'gameSystemEdit.needsName' | translate }}
+          @if (tab !== 'general') {
+            <button type="button" class="link-button" (click)="selectTab('general')">
+              {{ 'gameSystemEdit.tabs.general' | translate }}
+            </button>
+          }
+        </span>
+      } @else if (saveError) {
+        <span class="actions-error" role="alert">{{ saveError | translate }}</span>
+      }
     </div>
 
   </div>
+
+</div>
+
+<!-- Proposition de champs pour une fiche, tirée des règles par l'IA. Elle ne fait
+     qu'AJOUTER : un champ déjà présent est grisé, aucun champ existant n'est modifié,
+     et rien n'est enregistré avant l'enregistrement du système. -->
+<ng-template #sheetProposal let-kind="kind">
+  <div class="sheet-proposal">
+    <div class="sheet-proposal-row">
+      <button type="button" class="btn-import"
+        [disabled]="proposal(kind).loading || !hasRulesForProposal" (click)="proposeSheet(kind)">
+        <lucide-icon [img]="Sparkles" [size]="14"></lucide-icon>
+        {{ (proposal(kind).loading ? 'gameSystemEdit.sheetProposing' : 'gameSystemEdit.sheetPropose') | translate }}
+      </button>
+      @if (!hasRulesForProposal) {
+        <span class="import-hint">{{ 'gameSystemEdit.sheetNeedsRules' | translate }}</span>
+      } @else if (proposal(kind).loading) {
+        <span class="import-hint" role="status">{{ 'gameSystemEdit.sheetProposingHint' | translate }}</span>
+      }
+    </div>
+
+    @if (proposal(kind).error) {
+      <p class="import-error sheet-proposal-message">{{ proposal(kind).error }}</p>
+    }
+
+    @if (proposal(kind).fields; as fields) {
+      @if (fields.length === 0) {
+        <p class="import-note sheet-proposal-message">{{ 'gameSystemEdit.sheetNothingFound' | translate }}</p>
+      } @else {
+        <div class="sheet-proposal-list">
+          <p class="sheet-proposal-intro">{{ 'gameSystemEdit.sheetIntro' | translate }}</p>
+          @for (f of fields; track f.name) {
+            <label class="sheet-proposal-item" [class.present]="isInSheet(kind, f.name)">
+              <input type="checkbox"
+                [checked]="isProposedSelected(kind, f.name)"
+                [disabled]="isInSheet(kind, f.name)"
+                (change)="toggleProposed(kind, f.name)" />
+              <span class="sp-main">
+                <span class="sp-name">{{ f.name }}</span>
+                <span class="sp-type">{{ proposedTypeKey(f.type) | translate }}</span>
+                @if (isInSheet(kind, f.name)) {
+                  <span class="sp-present">{{ 'gameSystemEdit.sheetAlreadyPresent' | translate }}</span>
+                } @else if (f.source) {
+                  <span class="sp-source">{{ 'gameSystemEdit.sheetSource' | translate:{ section: f.source } }}</span>
+                }
+                @if (f.labels.length) {
+                  <span class="sp-labels">{{ f.labels.join(' · ') }}</span>
+                }
+              </span>
+            </label>
+          }
+          @if (proposal(kind).added) {
+            <p class="sheet-proposal-added" role="status">
+              {{ 'gameSystemEdit.sheetAdded' | translate:{ count: proposal(kind).added } }}
+            </p>
+          }
+          <div class="sheet-proposal-actions">
+            <button type="button" class="btn-primary"
+              [disabled]="selectedProposals(kind).length === 0" (click)="addSelectedProposals(kind)">
+              <lucide-icon [img]="Plus" [size]="14"></lucide-icon>
+              {{ 'gameSystemEdit.sheetAdd' | translate:{ count: selectedProposals(kind).length } }}
+            </button>
+            <button type="button" class="btn-secondary" (click)="dismissProposal(kind)">
+              {{ 'gameSystemEdit.sheetClose' | translate }}
+            </button>
+          </div>
+        </div>
+      }
+    }
+  </div>
+</ng-template>

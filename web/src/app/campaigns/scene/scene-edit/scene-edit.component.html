@@ -24,6 +24,9 @@
     </div>
   </div>
 
+  <!-- Rôle de la scène dans la méthode guidée du chapitre : ce que ce temps doit accomplir. -->
+  <app-guided-role-hint [chapter]="chapter" [scene]="scene"></app-guided-role-hint>
+
   <form [formGroup]="form" (ngSubmit)="submit()" class="edit-form">
 
     <!-- Tout est optionnel sauf le titre : on n'affiche que l'identité, le reste
@@ -39,6 +42,9 @@
       [entityType]="'scene'" [entityId]="sceneId" [campaignId]="campaignId"
       (applied)="onAssistApplied($event)"></app-entity-assist-panel>
 
+    <!-- ═══ NOYAU : toujours visible. Ce sont les champs que l'appli comprend (relecture,
+    méthodes guidées) : nom, type, ce qui se passe, narration, notes du MJ, choix et sorties. ═══ -->
+
     <!-- Identité -->
     <div class="field">
       <label for="scene-edit-name">{{ 'sceneEdit.nameLabel' | translate }}</label>
@@ -49,38 +55,6 @@
         [placeholder]="'sceneEdit.namePlaceholder' | translate"
         [class.invalid]="form.get('name')?.invalid && form.get('name')?.touched"
         />
-    </div>
-
-    <div class="field">
-      <div class="field-label-row">
-        <label for="scene-edit-description">{{ 'sceneEdit.descriptionLabel' | translate }}</label>
-        <app-writing-coach-trigger topic="scene.description"></app-writing-coach-trigger>
-      </div>
-      <textarea
-        id="scene-edit-description"
-        formControlName="description"
-        [placeholder]="'sceneEdit.descriptionPlaceholder' | translate"
-        rows="3">
-      </textarea>
-    </div>
-
-    <!-- Utilité : ce que l'histoire perd si on coupe la scène (aide à trier et à rythmer). -->
-    <div class="field">
-      <div class="field-label-row">
-        <label for="scene-edit-purpose">{{ 'sceneEdit.purposeLabel' | translate }}</label>
-        <app-writing-coach-trigger topic="scene.purpose"></app-writing-coach-trigger>
-      </div>
-      <textarea
-        id="scene-edit-purpose"
-        formControlName="purpose"
-        [placeholder]="'sceneEdit.purposePlaceholder' | translate"
-        rows="2">
-      </textarea>
-    </div>
-
-    <div class="field">
-      <label>{{ 'sceneEdit.iconLabel' | translate }}</label>
-      <app-icon-picker [options]="campaignIconOptions" [(selected)]="selectedIcon"></app-icon-picker>
     </div>
 
     <!-- Type narratif du nœud (Niveau 2 — graphe de nœuds typés) -->
@@ -97,137 +71,18 @@
       <small class="field-hint">{{ 'sceneEdit.nodeTypeHint' | translate }}</small>
     </div>
 
-    <!-- Illustrations (galerie editable, rendu editorial) -->
-    <app-expandable-section [title]="'sceneEdit.illustrationsLabel' | translate" icon="🖼️" [filled]="illustrationsFilled">
-      <app-image-gallery
-        [imageIds]="illustrationImageIds"
-        [editable]="true"
-        [layout]="'EDITORIAL'"
-        (imageIdsChange)="illustrationImageIds = $event">
-      </app-image-gallery>
-      <small class="field-hint">{{ 'sceneEdit.illustrationsHint' | translate }}</small>
-    </app-expandable-section>
-
-    <!-- Battlemaps Foundry : LISTE de variantes (Jour/Nuit, étages…), chacune selon
-    sa source (Dungeon Alchemist = media + .json, DungeonDraft = .dd2vtt unique).
-    Non affichées dans l'appli (export only). -->
-    <app-expandable-section [title]="'sceneEdit.battlemapLabel' | translate" icon="🗺️" [filled]="battlemapFilled">
-      <small class="field-hint">{{ 'sceneEdit.battlemapHint' | translate }}</small>
-
-      @for (bm of battlemaps; track $index; let i = $index) {
-        <div class="battlemap-card">
-          <div class="battlemap-card-head">
-            <input class="battlemap-label-input" type="text" [value]="bm.label"
-              (input)="updateBattlemapLabel(i, $any($event.target).value)"
-              [placeholder]="'sceneEdit.battlemapLabelPlaceholder' | translate" />
-            <button type="button" class="battlemap-remove" (click)="removeBattlemap(i)">
-              {{ 'sceneEdit.battlemapRemoveMap' | translate }}
-            </button>
-          </div>
-
-          <div class="battlemap-source" role="group" [attr.aria-label]="'sceneEdit.battlemapSourceLabel' | translate">
-            <button type="button" [class.active]="bm.source === 'DUNGEON_ALCHEMIST'"
-              (click)="setBattlemapSource(bm, 'DUNGEON_ALCHEMIST')">
-              {{ 'sceneEdit.battlemapSourceDA' | translate }}
-            </button>
-            <button type="button" [class.active]="bm.source === 'DUNGEONDRAFT'"
-              (click)="setBattlemapSource(bm, 'DUNGEONDRAFT')">
-              {{ 'sceneEdit.battlemapSourceDD' | translate }}
-            </button>
-          </div>
-
-          @if (bm.source === 'DUNGEON_ALCHEMIST') {
-            <div class="battlemap-slot"
-              appFileDrop [dropDisabled]="bm.uploadingMedia"
-              (filesDropped)="onBattlemapMediaDropped(bm, $event)">
-              <span class="battlemap-slot-label">{{ 'sceneEdit.battlemapMedia' | translate }}</span>
-              @if (bm.mediaFileId) {
-                <span class="battlemap-file">{{ bm.mediaName || ('sceneEdit.battlemapAttached' | translate) }}</span>
-                <button type="button" class="battlemap-remove" (click)="removeBattlemapMedia(bm)">
-                  {{ 'sceneEdit.battlemapRemove' | translate }}
-                </button>
-              } @else {
-                <label class="battlemap-pick">
-                  {{ (bm.uploadingMedia ? 'sceneEdit.battlemapUploading' : 'sceneEdit.battlemapChoose') | translate }}
-                  <input type="file" accept="image/*,video/mp4,video/webm" hidden (change)="onBattlemapMediaSelected(bm, $event)" />
-                </label>
-              }
-            </div>
-
-            <div class="battlemap-slot"
-              appFileDrop [dropDisabled]="bm.uploadingData"
-              (filesDropped)="onBattlemapDataDropped(bm, $event)">
-              <span class="battlemap-slot-label">{{ 'sceneEdit.battlemapData' | translate }}</span>
-              @if (bm.dataFileId) {
-                <span class="battlemap-file">{{ bm.dataName || ('sceneEdit.battlemapAttached' | translate) }}</span>
-                <button type="button" class="battlemap-remove" (click)="removeBattlemapData(bm)">
-                  {{ 'sceneEdit.battlemapRemove' | translate }}
-                </button>
-              } @else {
-                <label class="battlemap-pick">
-                  {{ (bm.uploadingData ? 'sceneEdit.battlemapUploading' : 'sceneEdit.battlemapChoose') | translate }}
-                  <input type="file" accept=".json,.dd2vtt,.uvtt,application/json" hidden (change)="onBattlemapDataSelected(bm, $event)" />
-                </label>
-              }
-            </div>
-          } @else {
-            <div class="battlemap-slot"
-              appFileDrop [dropDisabled]="bm.uploadingData"
-              (filesDropped)="onDd2vttDropped(bm, $event)">
-              <span class="battlemap-slot-label">{{ 'sceneEdit.battlemapDd2vttSlot' | translate }}</span>
-              @if (bm.dataFileId) {
-                <span class="battlemap-file">{{ bm.dataName || ('sceneEdit.battlemapAttached' | translate) }}</span>
-                <button type="button" class="battlemap-remove" (click)="removeDd2vtt(bm)">
-                  {{ 'sceneEdit.battlemapRemove' | translate }}
-                </button>
-              } @else {
-                <label class="battlemap-pick">
-                  {{ (bm.uploadingData ? 'sceneEdit.battlemapUploading' : 'sceneEdit.battlemapChoose') | translate }}
-                  <input type="file" accept=".dd2vtt,.uvtt,application/json" hidden (change)="onDd2vttSelected(bm, $event)" />
-                </label>
-              }
-            </div>
-            @if (bm.dd2vttNoImage) {
-              <small class="field-hint battlemap-warn">{{ 'sceneEdit.battlemapDd2vttNoImage' | translate }}</small>
-            }
-            <small class="field-hint">{{ 'sceneEdit.battlemapDd2vttHint' | translate }}</small>
-          }
-        </div>
-      }
-
-      <button type="button" class="battlemap-add" (click)="addBattlemap()">
-        + {{ 'sceneEdit.battlemapAdd' | translate }}
-      </button>
-    </app-expandable-section>
-
-    <!-- Section : Contexte et ambiance -->
-    <app-expandable-section [title]="'sceneEdit.contextSectionTitle' | translate" icon="📍" [initiallyOpen]="true" [filled]="contextFilled">
-      <div class="field-row">
-        <div class="field">
-          <div class="field-label-row">
-            <label for="scene-edit-location">{{ 'sceneEdit.locationLabel' | translate }}</label>
-            <app-writing-coach-trigger topic="scene.setting"></app-writing-coach-trigger>
-          </div>
-          <input id="scene-edit-location" type="text" formControlName="location" [placeholder]="'sceneEdit.locationPlaceholder' | translate" />
-        </div>
-        <div class="field">
-          <label for="scene-edit-timing">{{ 'sceneEdit.timingLabel' | translate }}</label>
-          <input id="scene-edit-timing" type="text" formControlName="timing" [placeholder]="'sceneEdit.timingPlaceholder' | translate" />
-        </div>
+    <div class="field">
+      <div class="field-label-row">
+        <label for="scene-edit-description">{{ 'sceneEdit.descriptionLabel' | translate }}</label>
+        <app-writing-coach-trigger topic="scene.description"></app-writing-coach-trigger>
       </div>
-      <div class="field">
-        <div class="field-label-row">
-          <label for="scene-edit-atmosphere">{{ 'sceneEdit.atmosphereLabel' | translate }}</label>
-          <app-writing-coach-trigger topic="scene.atmosphere"></app-writing-coach-trigger>
-        </div>
-        <textarea
-          id="scene-edit-atmosphere"
-          formControlName="atmosphere"
-          [placeholder]="'sceneEdit.atmospherePlaceholder' | translate"
-          rows="4">
-        </textarea>
-      </div>
-    </app-expandable-section>
+      <textarea
+        id="scene-edit-description"
+        formControlName="description"
+        [placeholder]="'sceneEdit.descriptionPlaceholder' | translate"
+        rows="3">
+      </textarea>
+    </div>
 
     <!-- Section : Narration pour les joueurs -->
     <app-expandable-section [title]="'sceneEdit.narrationSectionTitle' | translate" coachTopic="scene.narration" icon="📖" [initiallyOpen]="focusSection === 'narration'" [filled]="narrationFilled">
@@ -335,50 +190,210 @@
       }
     </app-expandable-section>
 
-    <!-- Section : Combat ou rencontre -->
-    <app-expandable-section [title]="'sceneEdit.combatSectionTitle' | translate" coachTopic="scene.combat" icon="⚔️" [initiallyOpen]="focusSection === 'combat'" [filled]="combatFilled">
-      <div class="field">
-        <label for="scene-edit-combat-difficulty">{{ 'sceneEdit.combatDifficultyLabel' | translate }}</label>
-        <input id="scene-edit-combat-difficulty" type="text" formControlName="combatDifficulty" [placeholder]="'sceneEdit.combatDifficultyPlaceholder' | translate" />
-      </div>
-      <div class="field">
-        <label>{{ 'sceneEdit.bestiaryEnemiesLabel' | translate }}</label>
-        <app-enemy-link-picker
-          [value]="enemyIds"
+    <!-- ═══ RUBRIQUES : optionnelles. Affichées si le type de scène les appelle, si elles ont
+    déjà du contenu ou si l'auteur les a demandées (voir scene-blocks.ts et campaigns/entity-blocks.ts). ═══ -->
+
+    @if (shows('context')) {
+      <!-- Section : Contexte et ambiance -->
+      <app-expandable-section [title]="'sceneEdit.contextSectionTitle' | translate" icon="📍" [initiallyOpen]="contextFilled || blocks.isAdded('context')" [filled]="contextFilled">
+        <div class="field-row">
+          <div class="field">
+            <div class="field-label-row">
+              <label for="scene-edit-location">{{ 'sceneEdit.locationLabel' | translate }}</label>
+              <app-writing-coach-trigger topic="scene.setting"></app-writing-coach-trigger>
+            </div>
+            <input id="scene-edit-location" type="text" formControlName="location" [placeholder]="'sceneEdit.locationPlaceholder' | translate" />
+          </div>
+          <div class="field">
+            <label for="scene-edit-timing">{{ 'sceneEdit.timingLabel' | translate }}</label>
+            <input id="scene-edit-timing" type="text" formControlName="timing" [placeholder]="'sceneEdit.timingPlaceholder' | translate" />
+          </div>
+        </div>
+        <div class="field">
+          <div class="field-label-row">
+            <label for="scene-edit-atmosphere">{{ 'sceneEdit.atmosphereLabel' | translate }}</label>
+            <app-writing-coach-trigger topic="scene.atmosphere"></app-writing-coach-trigger>
+          </div>
+          <textarea
+            id="scene-edit-atmosphere"
+            formControlName="atmosphere"
+            [placeholder]="'sceneEdit.atmospherePlaceholder' | translate"
+            rows="4">
+          </textarea>
+        </div>
+      </app-expandable-section>
+    }
+
+    @if (shows('combat')) {
+      <!-- Section : Combat ou rencontre -->
+      <app-expandable-section [title]="'sceneEdit.combatSectionTitle' | translate" coachTopic="scene.combat" icon="⚔️" [initiallyOpen]="focusSection === 'combat' || blocks.isAdded('combat')" [filled]="combatFilled">
+        <div class="field">
+          <label for="scene-edit-combat-difficulty">{{ 'sceneEdit.combatDifficultyLabel' | translate }}</label>
+          <input id="scene-edit-combat-difficulty" type="text" formControlName="combatDifficulty" [placeholder]="'sceneEdit.combatDifficultyPlaceholder' | translate" />
+        </div>
+        <div class="field">
+          <label>{{ 'sceneEdit.bestiaryEnemiesLabel' | translate }}</label>
+          <app-enemy-link-picker
+            [value]="enemyIds"
+            [availableEnemies]="availableEnemies"
+            [campaignId]="campaignId"
+            (valueChange)="enemyIds = $event">
+          </app-enemy-link-picker>
+          <small class="field-hint">
+            {{ 'sceneEdit.bestiaryEnemiesHint' | translate }}
+          </small>
+        </div>
+        <div class="field">
+          <label for="scene-edit-enemies">{{ 'sceneEdit.enemiesLabel' | translate }}</label>
+          <textarea
+            id="scene-edit-enemies"
+            formControlName="enemies"
+            [placeholder]="'sceneEdit.enemiesPlaceholder' | translate"
+            rows="4">
+          </textarea>
+        </div>
+        <div class="field">
+          <div class="field-label-row">
+            <label for="scene-edit-tactics">{{ 'sceneEdit.tacticsLabel' | translate }}</label>
+            <app-writing-coach-trigger topic="scene.tactics"></app-writing-coach-trigger>
+          </div>
+          <textarea
+            id="scene-edit-tactics"
+            formControlName="tactics"
+            [placeholder]="'sceneEdit.tacticsPlaceholder' | translate"
+            rows="3">
+          </textarea>
+        </div>
+      </app-expandable-section>
+    }
+
+    @if (shows('rooms')) {
+      <!-- Lieu explorable : pièces / donjon -->
+      <app-expandable-section [title]="'sceneEdit.dungeonSectionTitle' | translate" icon="🏰" [initiallyOpen]="rooms.length > 0 || focusSection === 'rooms' || blocks.isAdded('rooms')" [filled]="dungeonFilled">
+        <small class="field-hint">
+          {{ 'sceneEdit.dungeonHint' | translate }}
+        </small>
+        <app-rooms-editor
+          [rooms]="rooms"
           [availableEnemies]="availableEnemies"
           [campaignId]="campaignId"
-          (valueChange)="enemyIds = $event">
-        </app-enemy-link-picker>
-        <small class="field-hint">
-          {{ 'sceneEdit.bestiaryEnemiesHint' | translate }}
-        </small>
-      </div>
-      <div class="field">
-        <label for="scene-edit-enemies">{{ 'sceneEdit.enemiesLabel' | translate }}</label>
-        <textarea
-          id="scene-edit-enemies"
-          formControlName="enemies"
-          [placeholder]="'sceneEdit.enemiesPlaceholder' | translate"
-          rows="4">
-        </textarea>
-      </div>
-      <div class="field">
-        <div class="field-label-row">
-          <label for="scene-edit-tactics">{{ 'sceneEdit.tacticsLabel' | translate }}</label>
-          <app-writing-coach-trigger topic="scene.tactics"></app-writing-coach-trigger>
-        </div>
-        <textarea
-          id="scene-edit-tactics"
-          formControlName="tactics"
-          [placeholder]="'sceneEdit.tacticsPlaceholder' | translate"
-          rows="3">
-        </textarea>
-      </div>
-    </app-expandable-section>
+          (roomsChange)="onRoomsChange($event)">
+        </app-rooms-editor>
+      </app-expandable-section>
+    }
+
+    @if (shows('battlemap')) {
+      <!-- Battlemaps Foundry : LISTE de variantes (Jour/Nuit, étages…), chacune selon
+      sa source (Dungeon Alchemist = media + .json, DungeonDraft = .dd2vtt unique).
+      Non affichées dans l'appli (export only). -->
+      <app-expandable-section [title]="'sceneEdit.battlemapLabel' | translate" icon="🗺️" [initiallyOpen]="blocks.isAdded('battlemap')" [filled]="battlemapFilled">
+        <small class="field-hint">{{ 'sceneEdit.battlemapHint' | translate }}</small>
+
+        @for (bm of battlemaps; track $index; let i = $index) {
+          <div class="battlemap-card">
+            <div class="battlemap-card-head">
+              <input class="battlemap-label-input" type="text" [value]="bm.label"
+                (input)="updateBattlemapLabel(i, $any($event.target).value)"
+                [placeholder]="'sceneEdit.battlemapLabelPlaceholder' | translate" />
+              <button type="button" class="battlemap-remove" (click)="removeBattlemap(i)">
+                {{ 'sceneEdit.battlemapRemoveMap' | translate }}
+              </button>
+            </div>
+
+            <div class="battlemap-source" role="group" [attr.aria-label]="'sceneEdit.battlemapSourceLabel' | translate">
+              <button type="button" [class.active]="bm.source === 'DUNGEON_ALCHEMIST'"
+                (click)="setBattlemapSource(bm, 'DUNGEON_ALCHEMIST')">
+                {{ 'sceneEdit.battlemapSourceDA' | translate }}
+              </button>
+              <button type="button" [class.active]="bm.source === 'DUNGEONDRAFT'"
+                (click)="setBattlemapSource(bm, 'DUNGEONDRAFT')">
+                {{ 'sceneEdit.battlemapSourceDD' | translate }}
+              </button>
+            </div>
+
+            @if (bm.source === 'DUNGEON_ALCHEMIST') {
+              <div class="battlemap-slot"
+                appFileDrop [dropDisabled]="bm.uploadingMedia"
+                (filesDropped)="onBattlemapMediaDropped(bm, $event)">
+                <span class="battlemap-slot-label">{{ 'sceneEdit.battlemapMedia' | translate }}</span>
+                @if (bm.mediaFileId) {
+                  <span class="battlemap-file">{{ bm.mediaName || ('sceneEdit.battlemapAttached' | translate) }}</span>
+                  <button type="button" class="battlemap-remove" (click)="removeBattlemapMedia(bm)">
+                    {{ 'sceneEdit.battlemapRemove' | translate }}
+                  </button>
+                } @else {
+                  <label class="battlemap-pick">
+                    {{ (bm.uploadingMedia ? 'sceneEdit.battlemapUploading' : 'sceneEdit.battlemapChoose') | translate }}
+                    <input type="file" accept="image/*,video/mp4,video/webm" hidden (change)="onBattlemapMediaSelected(bm, $event)" />
+                  </label>
+                }
+              </div>
+
+              <div class="battlemap-slot"
+                appFileDrop [dropDisabled]="bm.uploadingData"
+                (filesDropped)="onBattlemapDataDropped(bm, $event)">
+                <span class="battlemap-slot-label">{{ 'sceneEdit.battlemapData' | translate }}</span>
+                @if (bm.dataFileId) {
+                  <span class="battlemap-file">{{ bm.dataName || ('sceneEdit.battlemapAttached' | translate) }}</span>
+                  <button type="button" class="battlemap-remove" (click)="removeBattlemapData(bm)">
+                    {{ 'sceneEdit.battlemapRemove' | translate }}
+                  </button>
+                } @else {
+                  <label class="battlemap-pick">
+                    {{ (bm.uploadingData ? 'sceneEdit.battlemapUploading' : 'sceneEdit.battlemapChoose') | translate }}
+                    <input type="file" accept=".json,.dd2vtt,.uvtt,application/json" hidden (change)="onBattlemapDataSelected(bm, $event)" />
+                  </label>
+                }
+              </div>
+            } @else {
+              <div class="battlemap-slot"
+                appFileDrop [dropDisabled]="bm.uploadingData"
+                (filesDropped)="onDd2vttDropped(bm, $event)">
+                <span class="battlemap-slot-label">{{ 'sceneEdit.battlemapDd2vttSlot' | translate }}</span>
+                @if (bm.dataFileId) {
+                  <span class="battlemap-file">{{ bm.dataName || ('sceneEdit.battlemapAttached' | translate) }}</span>
+                  <button type="button" class="battlemap-remove" (click)="removeDd2vtt(bm)">
+                    {{ 'sceneEdit.battlemapRemove' | translate }}
+                  </button>
+                } @else {
+                  <label class="battlemap-pick">
+                    {{ (bm.uploadingData ? 'sceneEdit.battlemapUploading' : 'sceneEdit.battlemapChoose') | translate }}
+                    <input type="file" accept=".dd2vtt,.uvtt,application/json" hidden (change)="onDd2vttSelected(bm, $event)" />
+                  </label>
+                }
+              </div>
+              @if (bm.dd2vttNoImage) {
+                <small class="field-hint battlemap-warn">{{ 'sceneEdit.battlemapDd2vttNoImage' | translate }}</small>
+              }
+              <small class="field-hint">{{ 'sceneEdit.battlemapDd2vttHint' | translate }}</small>
+            }
+          </div>
+        }
+
+        <button type="button" class="battlemap-add" (click)="addBattlemap()">
+          + {{ 'sceneEdit.battlemapAdd' | translate }}
+        </button>
+      </app-expandable-section>
+    }
+
+    @if (shows('illustrations')) {
+      <!-- Illustrations (galerie editable, rendu editorial) -->
+      <app-expandable-section [title]="'sceneEdit.illustrationsLabel' | translate" icon="🖼️" [initiallyOpen]="blocks.isAdded('illustrations')" [filled]="illustrationsFilled">
+        <app-image-gallery
+          [imageIds]="illustrationImageIds"
+          [editable]="true"
+          [layout]="'EDITORIAL'"
+          (imageIdsChange)="illustrationImageIds = $event"
+          [placements]="illustrationPlacements"
+          (placementsChange)="illustrationPlacements = $event">
+        </app-image-gallery>
+        <small class="field-hint">{{ 'sceneEdit.illustrationsHint' | translate }}</small>
+      </app-expandable-section>
+    }
 
     <!-- Section : Pages Lore associées (B2 cross-context) -->
-    @if (loreId) {
-      <app-expandable-section [title]="'sceneEdit.loreSectionTitle' | translate" icon="🔗" [filled]="loreFilled">
+    @if (loreId && shows('lore')) {
+      <app-expandable-section [title]="'sceneEdit.loreSectionTitle' | translate" icon="🔗" [initiallyOpen]="blocks.isAdded('lore')" [filled]="loreFilled">
         <div class="field">
           <app-lore-link-picker
             [value]="relatedPageIds"
@@ -393,6 +408,32 @@
       </app-expandable-section>
     }
 
+    @if (shows('purpose')) {
+      <!-- Utilité : ce que l'histoire perd si on coupe la scène (aide à trier et à rythmer). -->
+      <div class="field">
+        <div class="field-label-row">
+          <label for="scene-edit-purpose">{{ 'sceneEdit.purposeLabel' | translate }}</label>
+          <app-writing-coach-trigger topic="scene.purpose"></app-writing-coach-trigger>
+        </div>
+        <textarea
+          id="scene-edit-purpose"
+          formControlName="purpose"
+          [placeholder]="'sceneEdit.purposePlaceholder' | translate"
+          rows="2">
+        </textarea>
+      </div>
+    }
+
+    @if (shows('icon')) {
+      <div class="field">
+        <label>{{ 'sceneEdit.iconLabel' | translate }}</label>
+        <app-icon-picker [options]="campaignIconOptions" [(selected)]="selectedIcon"></app-icon-picker>
+      </div>
+    }
+
+    <!-- Rubriques encore disponibles : on n'ajoute que ce dont la fiche a besoin. -->
+    <app-block-adder [choices]="addableBlocks" (add)="addBlock($event)"></app-block-adder>
+
     @if (!loreId) {
       <div class="field">
         <small class="field-hint">
@@ -400,20 +441,6 @@
         </small>
       </div>
     }
-
-    <!-- Lieu explorable : pièces / donjon -->
-    <app-expandable-section [title]="'sceneEdit.dungeonSectionTitle' | translate" icon="🏰" [initiallyOpen]="rooms.length > 0 || focusSection === 'rooms'" [filled]="dungeonFilled">
-      <small class="field-hint">
-        {{ 'sceneEdit.dungeonHint' | translate }}
-      </small>
-      <app-rooms-editor
-        [rooms]="rooms"
-        [availableEnemies]="availableEnemies"
-        [campaignId]="campaignId"
-        (roomsChange)="onRoomsChange($event)">
-      </app-rooms-editor>
-    </app-expandable-section>
-
   </form>
 
 </div>

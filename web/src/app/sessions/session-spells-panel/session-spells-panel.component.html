@@ -1,0 +1,55 @@
+<div class="spells-panel">
+  @if (spells.length === 0) {
+    <div class="spells-empty">
+      <lucide-icon [img]="WandSparkles" [size]="22"></lucide-icon>
+      <p>{{ 'sessionSpells.empty' | translate }}</p>
+    </div>
+  } @else {
+    <div class="spells-toolbar">
+      <div class="spells-search">
+        <lucide-icon [img]="Search" [size]="15"></lucide-icon>
+        <input type="search" [(ngModel)]="filter.text" name="session-spell-text"
+          (keydown.escape)="clearFilter()"
+          [placeholder]="'spellCatalog.searchPlaceholder' | translate"
+          [attr.aria-label]="'spellCatalog.searchPlaceholder' | translate"
+          autocomplete="off" spellcheck="false" />
+      </div>
+      @if (levels.length > 1) {
+        <select [(ngModel)]="filter.level" name="session-spell-level" [attr.aria-label]="'spellCatalog.levelLabel' | translate">
+          <option value="">{{ 'spellCatalog.allLevels' | translate }}</option>
+          @for (level of levels; track level) {
+            <option [value]="level">{{ level }}</option>
+          }
+        </select>
+      }
+      @if (schools.length > 1) {
+        <select [(ngModel)]="filter.school" name="session-spell-school" [attr.aria-label]="'spellCatalog.schoolLabel' | translate">
+          <option value="">{{ 'spellCatalog.allSchools' | translate }}</option>
+          @for (school of schools; track school) {
+            <option [value]="school">{{ school }}</option>
+          }
+        </select>
+      }
+    </div>
+
+    <p class="spells-meta" role="status">
+      @if (filtering) {
+        {{ 'spellCatalog.countFiltered' | translate:{ shown: visibleSpells.length, total: spells.length } }}
+        <button type="button" class="spells-link" (click)="clearFilter()">{{ 'spellCatalog.clearFilter' | translate }}</button>
+      } @else {
+        {{ (spells.length === 1 ? 'spellCatalog.countOne' : 'spellCatalog.countMany') | translate:{ count: spells.length } }}
+      }
+    </p>
+
+    @if (visibleSpells.length > 0) {
+      <app-spell-list [spells]="visibleSpells" [fields]="catalog?.template ?? []"></app-spell-list>
+    } @else {
+      <p class="spells-hint">{{ 'spellCatalog.noMatch' | translate }}</p>
+    }
+
+    <button type="button" class="spells-link spells-link--footer" (click)="openCatalogue()">
+      <lucide-icon [img]="ExternalLink" [size]="12"></lucide-icon>
+      {{ 'sessionSpells.editCatalogue' | translate }}
+    </button>
+  }
+</div>

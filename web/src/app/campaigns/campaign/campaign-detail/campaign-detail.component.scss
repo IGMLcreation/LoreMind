@@ -83,6 +83,21 @@
   font-size: 0.95rem;
 }
 
+// Renommer / valider / annuler : sans style propre, ces boutons gardaient le fond gris
+// clair du navigateur.
+.playthrough-card .btn-icon {
+  flex: 0 0 auto;
+  padding: 0.3rem;
+  background: transparent;
+  border: none;
+  border-radius: 6px;
+  color: var(--color-text-muted, #9aa0aa);
+  cursor: pointer;
+
+  &:hover { background: rgba(255, 255, 255, 0.08); color: var(--color-text, #e0e0e0); }
+  &:focus-visible { outline: 2px solid var(--color-primary, #6c63ff); outline-offset: 2px; }
+}
+
 .playthrough-meta {
   font-size: 0.78rem;
   color: var(--color-text-muted, #777);
@@ -539,6 +554,13 @@
   &:focus-visible { outline: 2px solid #6c63ff; outline-offset: 2px; }
 }
 
+// Lien d'entrée de l'entraînement aux règles (un <a> habillé en bouton).
+.btn-training {
+  text-decoration: none;
+
+  &:focus-visible { outline: 2px solid #6c63ff; outline-offset: 2px; }
+}
+
 // Action secondaire de l'état vide (« ou créer un arc ») — bouton texte discret.
 .empty-alt-action {
   background: none;
@@ -629,4 +651,20 @@
   }
 
   &--none { color: #6b7280; }
+}
+
+// Carte d'aventure (chapitre d'un arc implicite) : même carte qu'un arc, mais c'est un bouton.
+.adventure-card {
+  font: inherit;
+  text-align: left;
+  width: 100%;
+
+  &:focus-visible { outline: 2px solid var(--color-primary, #6c63ff); outline-offset: 2px; }
+}
+
+.section-alt-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem 1.25rem;
+  margin-top: 0.85rem;
 }

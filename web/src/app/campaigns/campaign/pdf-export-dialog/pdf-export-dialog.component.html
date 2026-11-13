@@ -66,6 +66,22 @@
           }
         </div>
 
+        <div class="pdf-group">
+          <span class="pdf-group-label">{{ 'pdfDialog.themeLabel' | translate }}</span>
+          <div class="pdf-choice">
+            <label class="pdf-choice-option" [class.selected]="theme === 'classic'">
+              <input type="radio" name="pdf-theme" value="classic" [checked]="theme === 'classic'" (change)="theme = 'classic'" />
+              <strong>{{ 'pdfDialog.themeClassic' | translate }}</strong>
+              <small>{{ 'pdfDialog.themeClassicHint' | translate }}</small>
+            </label>
+            <label class="pdf-choice-option" [class.selected]="theme === 'parchment'">
+              <input type="radio" name="pdf-theme" value="parchment" [checked]="theme === 'parchment'" (change)="theme = 'parchment'" />
+              <strong>{{ 'pdfDialog.themeParchment' | translate }}</strong>
+              <small>{{ 'pdfDialog.themeParchmentHint' | translate }}</small>
+            </label>
+          </div>
+        </div>
+
         <div class="pdf-group pdf-inline">
           <label class="pdf-format">
             <span class="pdf-group-label">{{ 'pdfDialog.formatLabel' | translate }}</span>
@@ -80,6 +96,18 @@
             <span>
               {{ 'pdfDialog.print' | translate }}
               <small>{{ 'pdfDialog.printHint' | translate }}</small>
+            </span>
+          </label>
+        </div>
+
+        <div class="pdf-group">
+          <span class="pdf-group-label">{{ 'pdfDialog.refsLabel' | translate }}</span>
+          <small class="pdf-note">{{ 'pdfDialog.refsHint' | translate }}</small>
+          <label class="pdf-check">
+            <input type="checkbox" name="pdf-short-names" [checked]="shortNames" (change)="shortNames = !shortNames" />
+            <span>
+              {{ 'pdfDialog.shortNames' | translate }}
+              <small>{{ 'pdfDialog.shortNamesHint' | translate }}</small>
             </span>
           </label>
         </div>

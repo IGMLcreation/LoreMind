@@ -1,0 +1,79 @@
+@if (visible) {
+  <section class="sheet-spells">
+    <h2>
+      <lucide-icon [img]="WandSparkles" [size]="16"></lucide-icon>
+      {{ 'sheetSpells.title' | translate }}
+    </h2>
+
+    @if (mode === 'view') {
+      <app-spell-list [spells]="known" [fields]="fields"></app-spell-list>
+    } @else {
+      <p class="sheet-spells-hint">{{ 'sheetSpells.hint' | translate }}</p>
+
+      @if (loadFailed) {
+        <p class="sheet-spells-error" role="alert">{{ 'sheetSpells.loadFailed' | translate }}</p>
+      } @else {
+        @if (known.length > 0) {
+          <ul class="sheet-spells-known">
+            @for (spell of known; track spell.id) {
+              <li class="known-chip">
+                @if (spell.level?.trim()) {
+                  <span class="known-level">{{ spell.level }}</span>
+                }
+                <span class="known-name">{{ spell.name }}</span>
+                <button type="button" class="known-remove" (click)="remove(spell)"
+                  [title]="'sheetSpells.remove' | translate:{ name: spell.name }"
+                  [attr.aria-label]="'sheetSpells.remove' | translate:{ name: spell.name }">
+                  <lucide-icon [img]="X" [size]="13"></lucide-icon>
+                </button>
+              </li>
+            }
+          </ul>
+        } @else {
+          <p class="sheet-spells-hint">{{ 'sheetSpells.none' | translate }}</p>
+        }
+
+        <div class="sheet-spells-search">
+          <lucide-icon [img]="Search" [size]="14"></lucide-icon>
+          <input type="search" [(ngModel)]="query" name="sheet-spell-query"
+            [placeholder]="'sheetSpells.addPlaceholder' | translate"
+            [attr.aria-label]="'sheetSpells.addPlaceholder' | translate" />
+        </div>
+
+        @if (addable; as spells) {
+          @if (spells.length > 0) {
+            <ul class="sheet-spells-add">
+              @for (spell of spells.slice(0, maxSuggestions); track spell.id) {
+                <li>
+                  <button type="button" class="add-spell" (click)="add(spell)">
+                    <lucide-icon [img]="Plus" [size]="13"></lucide-icon>
+                    @if (spell.level?.trim()) {
+                      <span class="known-level">{{ spell.level }}</span>
+                    }
+                    <span class="add-name">{{ spell.name }}</span>
+                    @if (spell.school?.trim()) {
+                      <span class="add-school">{{ spell.school }}</span>
+                    }
+                  </button>
+                </li>
+              }
+            </ul>
+            @if (spells.length > maxSuggestions) {
+              <p class="sheet-spells-hint">
+                {{ 'sheetSpells.more' | translate:{ count: spells.length - maxSuggestions } }}
+              </p>
+            }
+          } @else {
+            <p class="sheet-spells-hint">
+              {{ (query.trim() ? 'sheetSpells.noMatch' : 'sheetSpells.allKnown') | translate }}
+            </p>
+          }
+        }
+
+        @if (saveFailed) {
+          <p class="sheet-spells-error" role="alert">{{ 'sheetSpells.saveFailed' | translate }}</p>
+        }
+      }
+    }
+  </section>
+}

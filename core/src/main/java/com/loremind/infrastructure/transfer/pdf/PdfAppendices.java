@@ -166,7 +166,8 @@ final class PdfAppendices {
         List<IndexRow> sorted = new ArrayList<>(rows);
         sorted.sort(Comparator.comparing(r -> r.name() == null ? "" : r.name().toLowerCase(Locale.ROOT)));
         boolean withLevel = sorted.stream().anyMatch(r -> notBlank(r.level()));
-        boolean withAppearances = appearances != null && !appearances.isEmpty();
+        boolean withAppearances = appearances != null
+                && sorted.stream().anyMatch(r -> !appearances.getOrDefault(r.anchor(), List.of()).isEmpty());
 
         b.append("<h2 class=\"section-head\" id=\"").append(anchorId).append("\">").append(esc(title)).append("</h2>");
         b.append("<table class=\"stats-table annex-table\"><thead><tr><th>Nom</th><th>Dossier</th>");
@@ -188,33 +189,52 @@ final class PdfAppendices {
     }
 
     /**
-     * Ou apparait chaque adversaire : ancre de sa fiche ({@code enemy-<id>}) -&gt; scenes
-     * (renvois) qui le citent, dans la scene elle-meme ou dans l'une de ses pieces.
+     * Ou apparait chaque fiche : ancre ({@code enemy-<id>}, {@code npc-<id>}) -&gt; scenes (renvois).
+     * D'abord les adversaires lies a une scene ou a l'une de ses pieces, puis toute fiche citee
+     * dans le texte d'une scene ({@code mentions} : ancre de fiche -&gt; ancres de scenes, cf.
+     * {@link PdfMentions}).
      */
-    static Map<String, List<String>> enemyAppearances(Structure st) {
-        Map<String, Set<Long>> sceneIdsByEnemy = new LinkedHashMap<>();
-        Map<Long, SceneJpaEntity> byId = new LinkedHashMap<>();
+    static Map<String, List<String>> appearances(Structure st, Map<String, Set<String>> mentions) {
+        Map<String, Set<String>> sceneAnchors = new LinkedHashMap<>();
         for (SceneJpaEntity sc : scenesInOrder(st)) {
-            byId.put(sc.getId(), sc);
             List<String> ids = new ArrayList<>();
             if (sc.getEnemyIds() != null) ids.addAll(sc.getEnemyIds());
             if (sc.getRooms() != null) {
                 for (Room r : sc.getRooms()) if (r.getEnemyIds() != null) ids.addAll(r.getEnemyIds());
             }
             for (String id : ids) {
-                if (notBlank(id)) sceneIdsByEnemy.computeIfAbsent("enemy-" + id.trim(), k -> new LinkedHashSet<>()).add(sc.getId());
+                if (notBlank(id)) {
+                    sceneAnchors.computeIfAbsent("enemy-" + id.trim(), k -> new LinkedHashSet<>())
+                            .add("scene-" + sc.getId());
+                }
             }
         }
+        mentions.forEach((anchor, scenes) ->
+                sceneAnchors.computeIfAbsent(anchor, k -> new LinkedHashSet<>()).addAll(scenes));
         Map<String, List<String>> out = new LinkedHashMap<>();
-        sceneIdsByEnemy.forEach((enemyAnchor, sceneIds) -> {
+        sceneAnchors.forEach((anchor, scenes) -> {
             List<String> refs = new ArrayList<>();
-            for (Long sid : sceneIds) {
-                String anchor = "scene-" + sid;
-                refs.add(xref(anchor, byId.get(sid).getName()) + " " + pageRef(anchor));
+            for (String scene : scenes) {
+                String name = narrativeName(st, scene);
+                if (name != null) refs.add(xref(scene, name) + " " + pageRef(scene));
             }
-            out.put(enemyAnchor, refs);
+            out.put(anchor, refs);
         });
         return out;
+    }
+
+    /** Nom de la scene, du chapitre, de la quete ou de l'arc designe par une ancre de la narration. */
+    private static String narrativeName(Structure st, String anchor) {
+        int dash = anchor.indexOf('-');
+        String id = anchor.substring(dash + 1);
+        return switch (anchor.substring(0, dash)) {
+            case "scene" -> st.sceneNames.get(id);
+            case "ch" -> st.chapterNames.get(id);
+            case "quest" -> st.questNames.get(id);
+            case "arc" -> st.arcs.stream().filter(a -> id.equals(String.valueOf(a.getId())))
+                    .map(ArcJpaEntity::getName).findFirst().orElse(null);
+            default -> null;
+        };
     }
 
     /** Toutes les scenes dans l'ordre du livret (arcs, chapitres, scenes). */

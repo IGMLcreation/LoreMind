@@ -5,9 +5,9 @@
     "newNpc": "New NPC",
     "newScene": "New scene",
     "scenesGroup": "Scenes",
-    "quests": "Quests",
-    "newQuest": "New quest",
-    "newChapter": "New chapter",
+    "quests": "Side quests",
+    "newQuest": "New side quest",
+    "newChapter": "New adventure",
     "randomTables": "Random tables",
     "newTable": "New table",
     "notebooks": "Workshops (AI + PDF)",
@@ -19,6 +19,8 @@
     "allCampaigns": "All campaigns",
     "sectionCharacters": "Characters",
     "sectionNarration": "Narration",
-    "sectionTools": "Tools"
+    "sectionTools": "Tools",
+    "adventuresGroup": "Adventures",
+    "newAdventure": "New adventure"
   }
 }

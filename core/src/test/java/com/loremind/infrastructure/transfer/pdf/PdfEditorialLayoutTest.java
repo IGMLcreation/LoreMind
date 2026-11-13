@@ -89,6 +89,64 @@ class PdfEditorialLayoutTest {
         }
     }
 
+    /** Une image de couverture plus haute que l'A4 debordait sur la page 2 et masquait le haut des credits. */
+    @Test
+    void tallCoverImageIsCroppedToThePageAndDoesNotSpillOntoTheCredits() throws Exception {
+        for (int[] size : new int[][]{{600, 1200}, {1000, 1000}}) {
+            boolean tall = size[1] > size[0] * 29.7 / 21.0;
+            var service = serviceWithCover(size[0], size[1]);
+            String x = service.xhtml("1", PdfExportOptions.defaults());
+            String uri = x.substring(x.indexOf("src=\"data:image/jpeg;base64,") + 28);
+            var art = javax.imageio.ImageIO.read(new java.io.ByteArrayInputStream(
+                    java.util.Base64.getDecoder().decode(uri.substring(0, uri.indexOf('"')))));
+            // Image haute : recadree au rapport de la page ; image carree : laissee entiere (ses cotes depassent).
+            assertEquals(tall ? 600 : 1000, art.getWidth());
+            assertEquals(tall ? 849 : 1000, art.getHeight());
+            assertTrue(x.contains(";height:29.7cm;"), "l'image fait exactement la hauteur de la page");
+            try (var pdf = PDDocument.load(service.export("1"))) {
+                var stripper = new PDFTextStripper();
+                stripper.setStartPage(2);
+                stripper.setEndPage(2);
+                String second = stripper.getText(pdf);
+                assertTrue(second.toLowerCase().contains("camille martin"), "la page 2 est la page de credits : " + second);
+                // L'image d'essai est noire : si elle debordait, une bande sombre barrerait le haut de la page 2.
+                var page = new org.apache.pdfbox.rendering.PDFRenderer(pdf).renderImageWithDPI(1, 30);
+                for (int y = 0; y < page.getHeight(); y++) {
+                    int dark = 0;
+                    for (int px = 0; px < page.getWidth(); px++) {
+                        if ((page.getRGB(px, y) & 0xff) < 80) dark++;
+                    }
+                    assertTrue(dark < page.getWidth() / 2, "bande sombre sur la page de credits, ligne " + y);
+                }
+            }
+        }
+    }
+
+    /** Campagne publiee (couverture illustree, credits) dont l'image de couverture a les dimensions donnees. */
+    private PdfExportService serviceWithCover(int width, int height) throws IOException {
+        var publication = new com.loremind.domain.campaigncontext.CampaignPublication("Sous-titre", "Camille Martin",
+                null, null, null, null, "Argument.", null, null, null, "Illustrations : essai", null, "1.0", "7");
+        var campaign = CampaignJpaEntity.builder().id(1L).name("Le chemin des brumes").publication(publication).build();
+        var campaigns = mock(CampaignJpaRepository.class);
+        when(campaigns.findById(1L)).thenReturn(Optional.of(campaign));
+        var loader = mock(PdfStructureLoader.class);
+        when(loader.load(campaign)).thenReturn(new Structure());
+        var images = mock(ImageJpaRepository.class);
+        when(images.findById(7L)).thenReturn(Optional.of(
+                ImageJpaEntity.builder().id(7L).storageKey("cover").contentType("image/png").build()));
+        var png = new java.io.ByteArrayOutputStream();
+        javax.imageio.ImageIO.write(new java.awt.image.BufferedImage(width, height,
+                java.awt.image.BufferedImage.TYPE_INT_RGB), "png", png);
+        var storage = mock(com.loremind.domain.images.ports.ImageStorage.class);
+        when(storage.download("cover")).thenAnswer(inv -> new java.io.ByteArrayInputStream(png.toByteArray()));
+        var encoder = new PdfImageEncoder(images, mock(StoredFileJpaRepository.class), storage,
+                mock(com.loremind.domain.files.ports.FileStorage.class));
+        return new PdfExportService(campaigns, mock(NpcJpaRepository.class), mock(EnemyJpaRepository.class),
+                mock(RandomTableJpaRepository.class), mock(GameSystemJpaRepository.class),
+                mock(LoreNodeJpaRepository.class), mock(PageJpaRepository.class), mock(TemplateJpaRepository.class),
+                loader, encoder);
+    }
+
     private static int count(String text, String needle) {
         return (text.length() - text.replace(needle, "").length()) / needle.length();
     }

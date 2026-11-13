@@ -19,6 +19,7 @@ import { Page } from '../../../services/page.model';
 import { loadCampaignTreeData, buildCampaignSidebarConfig } from '../../campaign-tree.helper';
 import { ImageGalleryComponent } from '../../../shared/image-gallery/image-gallery.component';
 import { ConfirmDialogService } from '../../../shared/confirm-dialog/confirm-dialog.service';
+import { GuidedStructureComponent } from '../../guided/guided-structure/guided-structure.component';
 
 /**
  * Écran de consultation d'une Quête (lecture seule, Niveau 1).
@@ -29,7 +30,7 @@ import { ConfirmDialogService } from '../../../shared/confirm-dialog/confirm-dia
  */
 @Component({
     selector: 'app-quest-view',
-    imports: [RouterModule, LucideAngularModule, ImageGalleryComponent, TranslatePipe],
+    imports: [RouterModule, LucideAngularModule, ImageGalleryComponent, TranslatePipe, GuidedStructureComponent],
     templateUrl: './quest-view.component.html',
     styleUrls: ['./quest-view.component.scss']
 })
@@ -168,6 +169,17 @@ export class QuestViewComponent implements OnInit {
       if (ch) return ch;
     }
     return null;
+  }
+
+  /** Scènes du conteneur : la structure de la méthode guidée dit laquelle tient quel rôle. */
+  get containerScenes(): Scene[] {
+    const id = this.containerChapter?.id;
+    return id ? this.scenes.filter(s => s.chapterId === id) : [];
+  }
+
+  /** Méthode, rôle ou scène modifiés depuis la structure : on recharge la quête et l'arbre. */
+  reload(): void {
+    this.load();
   }
 
   /** Ouvre la carte (graphe) des scènes de la quête — création libre de scènes incluse. */

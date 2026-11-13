@@ -1,4 +1,4 @@
-import { TemplateField } from './template.model';
+import { FieldType, TemplateField } from './template.model';
 
 /**
  * Interface TypeScript pour GameSystemDTO (jumeau du DTO Java).
@@ -63,4 +63,30 @@ export interface GameSystemCreate {
   foundryActorType?: string | null;
   author?: string | null;
   isPublic: boolean;
+}
+
+/** Fiche dont on demande une proposition de modèle. */
+export type SheetKind = 'character' | 'npc' | 'enemy';
+
+/**
+ * Champ proposé par l'IA pour un modèle de fiche, tiré des règles du système.
+ * `labels` : lignes d'une liste de valeurs (vide pour les autres types) ;
+ * `source` : titre de la section de règles d'où vient le champ (peut être vide).
+ */
+export interface SheetFieldProposal {
+  name: string;
+  type: FieldType;
+  labels: string[];
+  source: string;
+}
+
+/**
+ * Demande de proposition : les règles telles qu'affichées dans l'éditeur (enregistrées
+ * ou non) et les champs déjà en place. Rien n'est enregistré côté serveur.
+ */
+export interface SheetProposalRequest {
+  sheet: SheetKind;
+  systemName: string;
+  sections: { title: string; content: string }[];
+  existingFields: string[];
 }

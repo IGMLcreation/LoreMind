@@ -51,6 +51,8 @@ test.describe('Scene edit', () => {
 
     await page.getByLabel(/Titre de la scène/i).fill(newName);
     await page.getByLabel(/Description courte/i).fill(values.description);
+    // « Contexte et ambiance » est proposée d'office pour une scène générique, mais repliée.
+    await page.locator('app-expandable-section', { hasText: 'Contexte et ambiance' }).click();
     await page.getByLabel(/^Lieu$/i).fill(values.location);
     await page.getByLabel(/^Moment$/i).fill(values.timing);
     await page.getByLabel(/Ambiance et atmosphère/i).fill(values.atmosphere);
@@ -70,7 +72,8 @@ test.describe('Scene edit', () => {
       .getByPlaceholder(/Décrivez les différentes options/i)
       .fill(values.choicesConsequences);
 
-    await page.locator('app-expandable-section', { hasText: 'Combat ou rencontre' }).click();
+    // « Combat » est une rubrique optionnelle : on l'ajoute, elle s'affiche dépliée.
+    await page.locator('app-block-adder').getByRole('button', { name: /Combat ou rencontre/i }).click();
     await page.getByLabel(/Difficulté estimée/i).fill(values.combatDifficulty);
     await page.getByLabel(/Ennemis et créatures/i).fill(values.enemies);
 

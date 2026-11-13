@@ -15,6 +15,16 @@
       <lucide-icon [img]="BookOpen" [size]="14"></lucide-icon>
       {{ 'sessionRules.tab' | translate }}
     </button>
+    <!-- Sorts : seulement si le système de la campagne a un catalogue. -->
+    @if (hasSpells) {
+      <button type="button"
+        class="ref-tab"
+        [class.ref-tab--active]="activeTab === 'spells'"
+        (click)="selectTab('spells')">
+        <lucide-icon [img]="WandSparkles" [size]="14"></lucide-icon>
+        {{ 'sessionSpells.tab' | translate }}
+      </button>
+    }
     <button type="button"
       class="ref-tab"
       [class.ref-tab--active]="activeTab === 'ai'"
@@ -85,6 +95,11 @@
         [campaignId]="campaignId"
         (askAi)="onAskAiFromRules($event)">
       </app-session-rules-panel>
+    }
+
+    <!-- ====== Sorts du système (lecture + recherche instantanée, sans IA) ====== -->
+    @if (activeTab === 'spells') {
+      <app-session-spells-panel [catalog]="spellCatalog"></app-session-spells-panel>
     }
 
     <!-- ====== IA ====== -->

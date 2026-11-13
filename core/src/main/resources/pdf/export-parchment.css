@@ -1,0 +1,208 @@
+/* Theme « Parchemin » : habillage « livre de jeu de role » ajoute apres export.css (dont les
+   polices sont remplacees par PdfExportService). Le fond parchemin (cartes en paysage comprises) et le pied de page orne
+   sont dessines apres la pagination par PdfParchmentDecor ; ici, uniquement la typographie,
+   les couleurs et les encadres. Palette : encre brune, titres brun-rouge, filets dores.
+   ATTENTION : ce CSS est injecte tel quel dans le document XML — ni esperluette ni chevron ici. */
+@page {
+  @top-center { content: '__HEADER__'; font-family: __TITLE_FONT__; font-size: 7pt; letter-spacing: .14em;
+    color: #8a6a34; }
+  /* Numeros de page dans la police de texte : le « 1 » de la police de titres se lit comme un I. */
+  @bottom-center { content: counter(page); font-size: 10.5pt; font-weight: bold; color: #7a2a1a; }
+}
+@page:first { @top-center { content: none; border: 0; } @bottom-center { content: none; } }
+body { margin: 0; color: #2b2118; line-height: 1.3; word-wrap: break-word; }
+
+/* --- Narration en deux colonnes (A4 et Letter). Memes precautions que l'edition A4 classique :
+   le moteur de colonnes ne sait deplacer entier qu'un bloc en ligne, et peint mal le fond d'un
+   bloc coupe — les encadres longs restent donc fluides, sans fond ni bordure. --- */
+.editorial-flow { column-count: 2; column-gap: .8cm; padding-top: .12cm; }
+.editorial-flow p, .editorial-flow .field, .editorial-flow .box { orphans: 3; widows: 3; }
+.editorial-flow .prose { text-align: left; }
+.editorial-flow .box, .editorial-flow .illus { display: inline-block; width: 100%; box-sizing: border-box; }
+.editorial-flow .box.flow { display: block; background: none; border: 0; padding: .1cm 0; }
+.editorial-flow .box.flow .box-label { border-top: 1pt solid #b08d4a; padding-top: .12cm; }
+.editorial-flow .arc-head, .editorial-flow .chapter-head, .editorial-flow .scene-head,
+.editorial-flow .section-head { display: inline-block; width: 100%; box-sizing: border-box; }
+/* Une piece peut passer d'une colonne a l'autre : son filet lateral serait peint au mauvais endroit. */
+.editorial-flow .room { border-left: 0; padding-left: .2cm; }
+
+/* --- Couverture --- */
+.cover { padding-top: 4.2cm; }
+.cover.has-art { padding-top: .5cm; }
+.cover-kicker { font-family: __TITLE_FONT__; font-size: 10pt; letter-spacing: .3em; color: #8a6a34; }
+.cover-title { font-family: __TITLE_FONT__; font-weight: bold; font-size: 31pt; line-height: 1.14;
+  letter-spacing: .02em; text-transform: none; color: #7a2a1a; }
+.cover-subtitle { font-style: italic; font-size: 15pt; color: #4a3a22; }
+.cover-rule { width: 6cm; border-bottom: 3pt double #b08d4a; }
+.cover-art { margin: .35cm 0 .5cm; }
+.cover-art img { border: 1.5pt solid #5c4326; }
+.cover-meta { font-size: 11pt; color: #5c4a2a; letter-spacing: .03em; }
+.cover-edition { font-family: __TITLE_FONT__; color: #8a6a34; }
+.cover-author { font-family: __TITLE_FONT__; font-size: 12pt; color: #2b2118; margin-top: .7cm; }
+.cover-version { font-size: 9.5pt; color: #8a7a5a; }
+.cover-desc { color: #3b2f20; }
+/* Couverture illustree, a fond perdu dans tous les formats (pas de parchemin dessous). L'image
+   arrive deja recadree au format de la page : rien ne depasse, rien n'est a rogner. */
+@page illustrated-cover { size: __PAGE_SIZE__; margin: 0;
+  @top-center { content: none; border: 0; }
+  @bottom-center { content: none; }
+}
+.cover-illustrated { page: illustrated-cover; position: relative; width: __PAGE_W__; height: __PLATE_H__;
+  padding: 0; margin: 0; overflow: hidden; background: #2a120b; }
+.cover-background { position: absolute; }
+.cover-caption { position: absolute; bottom: 1.2cm; left: 1.3cm; right: 1.3cm; background: #2a120b;
+  border-top: 2pt solid #b08d4a; border-bottom: 2pt solid #b08d4a; padding: .7cm .7cm .6cm; }
+.cover-caption .cover-title { color: #f6ead0; }
+.cover-caption .cover-kicker, .cover-caption .cover-edition { color: #d9bd7e; }
+.cover-caption .cover-subtitle, .cover-caption .cover-author { color: #f6ead0; }
+.cover-caption .cover-meta, .cover-caption .cover-version { color: #dccfae; }
+.cover-caption .cover-rule { border-color: #b08d4a; }
+
+/* --- Credits, sommaire --- */
+.credits-page { font-size: 10pt; }
+.credits-title { font-family: __TITLE_FONT__; color: #7a2a1a; }
+.credits-subtitle { font-style: italic; color: #4a3a22; }
+.legal { border-top: 1pt solid #b08d4a; font-size: 9pt; color: #4a3a22; }
+.toc td { border-bottom: 1pt dotted #b9a273; }
+.toc td.p { font-size: 10pt; color: #7a2a1a; }
+.toc tr.lvl0 td { font-size: 11pt; color: #7a2a1a; border-bottom: 1pt solid #b08d4a; }
+.toc tr.lvl0 td.t { font-family: __TITLE_FONT__; font-size: 10.5pt; }
+.toc tr.lvl1 td.t { font-size: 10.5pt; }
+.toc tr.lvl2 td.t { font-size: 9.5pt; font-style: italic; color: #5c4a2a; }
+
+/* --- Titres : capitales brun-rouge, filet dore --- */
+h1.part, h1.toc-title { font-family: __TITLE_FONT__; font-weight: normal; font-size: 25pt; line-height: 1.14;
+  letter-spacing: .01em; text-transform: none; color: #7a2a1a; border-bottom: 3pt double #b08d4a;
+  padding-bottom: .16cm; margin: 0 0 .5cm; }
+h2.section-head { font-family: __TITLE_FONT__; font-size: 13pt; color: #7a2a1a;
+  border-bottom: .75pt solid #b08d4a; padding-bottom: 1pt; }
+h3.folder { font-family: __TITLE_FONT__; font-size: 10.5pt; letter-spacing: .08em; text-transform: none;
+  color: #8a6a34; border-bottom: .5pt solid #c9ab6b; }
+.arc { margin: 0 0 .4cm; }
+.arc-head { background: none; border-radius: 0; padding: 0 0 .1cm; font-family: __TITLE_FONT__; font-weight: normal;
+  font-size: 18pt; line-height: 1.16; color: #7a2a1a; border-bottom: 1.5pt solid #b08d4a; margin: 0 0 .3cm; }
+.chapter { margin: .5cm 0 .35cm; }
+.chapter-head { background: none; border: 0; border-bottom: .75pt solid #b08d4a; padding: 0 0 .06cm;
+  font-family: __TITLE_FONT__; font-size: 13.5pt; line-height: 1.2; color: #7a2a1a; }
+.scene { border: 0; border-radius: 0; background: none; padding: 0; margin: .42cm 0 .3cm; }
+.scene-head { font-family: __TITLE_FONT__; font-size: 10.5pt; letter-spacing: .02em; color: #4a1a10;
+  border-bottom: .5pt solid #c9ab6b; padding-bottom: .05cm; margin-bottom: .1cm; }
+.scene-meta { color: #6b5836; margin: 0 0 .14cm; }
+.room { background: none; border: 0; border-left: 1.5pt solid #c9ab6b; border-radius: 0;
+  padding: 0 0 0 .25cm; margin: .3cm 0; }
+.room-head { font-family: __TITLE_FONT__; font-size: 9.5pt; color: #6b4a1e; }
+.eyebrow, .eyebrow-light { font-family: __TITLE_FONT__; font-size: 6pt; letter-spacing: .2em; color: #9a7a3c;
+  margin-bottom: .04cm; }
+
+/* --- Texte courant : libelles en gras brun-rouge, a la suite du texte --- */
+.field { margin: .17cm 0; }
+.field-label { font-size: 1em; text-transform: none; letter-spacing: 0; color: #7a2a1a; padding-right: 0; }
+div.field-label { font-family: __TITLE_FONT__; font-size: 7.5pt; letter-spacing: .1em; color: #8a6a34; }
+/* « Ambiance. Texte… » : le point et l'espace suivent le libelle (la marge du span passerait avant le point). */
+span.field-label:after { content: "."; padding-right: .13cm; }
+/* Une liste ne se separe pas de son libelle (« Sorties. » seul en bas de page). */
+.field ul { page-break-before: avoid; }
+p.prose { margin: 0 0 .18cm; }
+.lead { margin: .12cm 0 .2cm; }
+/* Lettrine sur trois lignes (span flottant pose par PdfHtml.lead). */
+.dropcap { float: left; font-family: __TITLE_FONT__; font-weight: normal; font-size: 5.08em; line-height: .87;
+  margin-top: -.31em; padding: 0 .04em 0 0; color: #7a2a1a; }
+
+/* --- Encadres --- */
+/* Un encadre court reste entier (coupe, son fond laisserait une bande vide en bas de page) ;
+   un encadre long (classe flow) peut passer a la page suivante. */
+.box { border-radius: 0; padding: .22cm .32cm; margin: .28cm 0; page-break-inside: avoid; }
+.box.flow { page-break-inside: auto; }
+.box-label { font-family: __TITLE_FONT__; font-size: 7.5pt; letter-spacing: .1em; text-transform: none; }
+.box ul { padding-left: .45cm; margin: .1cm 0; }
+/* A lire a voix haute : beige clair, bordures laterales. */
+.readaloud { background: #f8f2de; border: 0; border-left: 2pt solid #7a2a1a; border-right: 2pt solid #7a2a1a;
+  font-style: normal; color: #2b2118; }
+.readaloud .box-label { color: #7a2a1a; }
+/* Secret / notes du MJ : vert-de-gris, filets haut et bas. */
+.secret { background: #dfe2c8; border: 0; border-top: 1.5pt solid #4d5233; border-bottom: 1.5pt solid #4d5233; }
+.secret .box-label { color: #4d5233; }
+.combat { background: #efd8c4; border: 0; border-left: 3pt solid #7a2a1a; }
+.combat .box-label { color: #7a2a1a; }
+.warning { background: #f1dfae; border: 0; border-left: 3pt solid #b08d4a; }
+.warning .box-label { color: #7a5a1c; }
+
+/* --- Fiches (PNJ, tables, lore) et blocs de statistiques (adversaires) --- */
+.card { background: #f8f2de; border: 0; border-top: 2.5pt solid #b08d4a; border-bottom: 2.5pt solid #b08d4a;
+  border-radius: 0; padding: .28cm .4cm .3cm; margin: .4cm 0; }
+.persona-name { font-family: __TITLE_FONT__; font-size: 13pt; color: #7a2a1a; margin-bottom: .12cm; }
+.level { font-family: 'Crimson Text', serif; font-size: 10pt; font-style: italic; color: #5c4a2a; }
+.persona-portrait { width: 3.3cm; padding: .06cm .5cm 0 0; }
+.statblock .persona-name { border-bottom: 1.5pt solid #7a2a1a; padding-bottom: 1pt; }
+.statblock .stat-array { width: 100%; border-top: 1.5pt solid #7a2a1a; border-bottom: 1.5pt solid #7a2a1a; }
+.statblock .stats-table { border-top: 1.5pt solid #7a2a1a; }
+.stat-array { font-size: .95em; margin: .1cm 0 .22cm; }
+.stat-array th { background: none; border: 0; color: #7a2a1a; padding: 3pt 8pt 0; }
+.stat-array td { border: 0; padding: 0 8pt 3pt; }
+
+/* --- Tableaux : lignes alternees, en-tete souligne de rouge --- */
+.stats-table { font-size: .93em; }
+.stats-table th, .stats-table td { border-bottom: 0; padding: 2.5pt 6pt; }
+.stats-table thead th { background: none; color: #2b2118; border-bottom: 1pt solid #7a2a1a; }
+.stats-table tbody th { background: none; color: #7a2a1a; }
+.stats-table tr.alt td, .stats-table tr.alt th { background: #e7dcb9; }
+.stats-table .roll-col { color: #7a2a1a; }
+.stats-table .entry-detail { color: #4a3a22; font-size: .93em; font-style: italic; }
+.tech-table { width: 100%; }
+
+/* --- Illustrations : cadre dessine (deux filets, quatre coins), legende sobre ---
+   Le cadre est trace en CSS : aucune image de cadre. PdfFigures donne les largeurs. */
+.illus { margin: .35cm 0; }
+.figure { text-align: center; }
+.figure.center { margin: 0 auto; }
+.frame { position: relative; border: 1pt solid #5c4326; padding: 2pt; background: #f8f2de; }
+.frame img, .illus .frame img { display: block; margin: 0 auto; border: .6pt solid #b08d4a; border-radius: 0; }
+.fc { position: absolute; width: 3.6pt; height: 3.6pt; background: #7a2a1a; }
+.fc.tl { top: -1.8pt; left: -1.8pt; }
+.fc.tr { top: -1.8pt; right: -1.8pt; }
+.fc.bl { bottom: -1.8pt; left: -1.8pt; }
+.fc.br { bottom: -1.8pt; right: -1.8pt; }
+.caption, .illus .caption { font-size: .84em; font-style: italic; font-weight: normal; line-height: 1.2;
+  letter-spacing: 0; text-transform: none; text-align: center; color: #6b5836; margin-top: .09cm; }
+/* Image habillee par le texte : flottante, dans un bloc que le moteur deplace entier (une image
+   flottante laissee libre est coupee en deux au bas d'une colonne ou d'une page). */
+.figure-lead { display: inline-block; width: 100%; }
+.figure.wrap { float: right; margin: .08cm 0 .1cm .3cm; }
+/* Rangee d'images (champ IMAGE a plusieurs images). */
+.gallery { margin: .3cm 0; page-break-inside: avoid; }
+table.gallery-row { border-collapse: collapse; margin: 0 auto .06cm; }
+table.gallery-row td { padding: 0 .15cm; vertical-align: middle; }
+/* Texte d'un arc reparti sur deux colonnes de meme hauteur (PdfFigures.balanced), hors du flux en
+   colonnes que le moteur ne sait pas equilibrer. */
+table.balanced { width: 100%; border-collapse: collapse; table-layout: fixed; page-break-inside: avoid; }
+table.balanced td { width: 50%; vertical-align: top; padding: 0; }
+table.balanced td.bl { padding-right: .4cm; }
+table.balanced td.br { padding-left: .4cm; }
+table.balanced .prose { text-align: left; }
+/* Ouverture d'arc, de chapitre ou de quete : bandeau pleine largeur, hors colonnes, en haut de page. */
+.opener { margin: 0 0 .5cm; page-break-inside: avoid; }
+.opener.fresh { page-break-before: always; }
+.opener-break { page-break-before: always; height: .02cm; }
+/* Planche pleine page, a fond perdu : page sans marges ni titre courant ; l'image arrive recadree. */
+@page plate { size: __PAGE_SIZE__; margin: 0;
+  @top-center { content: none; border: 0; }
+  @bottom-center { content: none; }
+}
+.plate { page: plate; position: relative; width: __PAGE_W__; height: __PLATE_H__; background: #2a120b; }
+.plate img { display: block; }
+.plate .caption { position: absolute; right: .9cm; bottom: .8cm; margin: 0; padding: .1cm .32cm .12cm;
+  background: #2a120b; color: #f6ead0; border-top: .75pt solid #b08d4a; border-bottom: .75pt solid #b08d4a; }
+/* Illustrations fondues (placement choisi par l'auteur) : emplacements vides ; l'image est dessinee apres la pagination
+   (PdfParchmentDecor), sous le texte. En bas de page : marque la fin du texte, la suite commence une
+   page. En ouverture : vide de la hauteur du bandeau, en haut d'une page. */
+.fade-bottom { height: .02cm; page-break-after: always; }
+.fade-mark { height: .02cm; }
+.fade-top.fresh { page-break-before: always; }
+/* --- Renvois, annexes, cartes --- */
+a.xref { color: #7a2a1a; border-bottom: 0; }
+a.pref:after { font-size: .88em; font-style: italic; color: #8a6a34; }
+.annex-intro { font-size: .95em; color: #4a3a22; }
+.annex-kind { font-family: __TITLE_FONT__; font-size: 6.5pt; color: #8a6a34; }
+.annex-warn { color: #9b2f1f; }
+.map-title { font-family: __TITLE_FONT__; color: #7a2a1a; }
+.map-page img { border: 1.5pt solid #5c4326; }

@@ -14,14 +14,17 @@ import { EnemyService } from '../../../services/enemy.service';
 import { PageService } from '../../../services/page.service';
 import { LayoutService } from '../../../services/layout.service';
 import { PageTitleService } from '../../../services/page-title.service';
-import { Arc } from '../../../services/campaign.model';
+import { Arc, ImagePlacement } from '../../../services/campaign.model';
 import { Page } from '../../../services/page.model';
 import { loadCampaignTreeData, buildCampaignSidebarConfig } from '../../campaign-tree.helper';
 import { LoreLinkPickerComponent } from '../../../shared/lore-link-picker/lore-link-picker.component';
 import { AiChatDrawerComponent } from '../../../shared/ai-chat-drawer/ai-chat-drawer.component';
 import { ImageGalleryComponent } from '../../../shared/image-gallery/image-gallery.component';
+import { prunePlacements } from '../../../shared/image-placements/image-placement';
 import { IconPickerComponent } from '../../../shared/icon-picker/icon-picker.component';
 import { ExpandableSectionComponent } from '../../../shared/expandable-section/expandable-section.component';
+import { BlockAdderComponent } from '../../../shared/block-adder/block-adder.component';
+import { ARC_BLOCKS, ARC_BLOCK_LABELS, ArcBlock, BlockChoice, BlockState, addableOf, choicesOf, filledOf, visibleOf } from '../../entity-blocks';
 import { CAMPAIGN_ICON_OPTIONS } from '../../campaign-icons';
 import { ConfirmDialogService } from '../../../shared/confirm-dialog/confirm-dialog.service';
 import { EntityAssistPanelComponent } from '../../../shared/entity-assist-panel/entity-assist-panel.component';
@@ -40,7 +43,7 @@ import { WritingReviewHintsComponent } from '../../../shared/writing-review/writ
  */
 @Component({
     selector: 'app-arc-edit',
-    imports: [ReactiveFormsModule, LucideAngularModule, LoreLinkPickerComponent, AiChatDrawerComponent, ImageGalleryComponent, IconPickerComponent, ExpandableSectionComponent, EntityAssistPanelComponent, TranslatePipe, WritingCoachTriggerComponent, WritingReviewHintsComponent],
+    imports: [ReactiveFormsModule, BlockAdderComponent, LucideAngularModule, LoreLinkPickerComponent, AiChatDrawerComponent, ImageGalleryComponent, IconPickerComponent, ExpandableSectionComponent, EntityAssistPanelComponent, TranslatePipe, WritingCoachTriggerComponent, WritingReviewHintsComponent],
     templateUrl: './arc-edit.component.html',
     styleUrls: ['./arc-edit.component.scss']
 })
@@ -88,6 +91,8 @@ export class ArcEditComponent implements OnInit {
 
   /** IDs des images illustrant cet arc (bind sur app-image-gallery editable). */
   illustrationImageIds: string[] = [];
+  /** Placement choisi pour certaines illustrations dans le livret PDF (bind sur app-image-placements). */
+  illustrationPlacements: Record<string, ImagePlacement> = {};
 
   // ─────────────── État « rempli » par section (pastille de l'en-tête) ───────────────
   // Seul le titre est requis ; ces getters signalent ce qui contient déjà du contenu.
@@ -106,6 +111,37 @@ export class ArcEditComponent implements OnInit {
     return !!(v.rewards || v.resolution);
   }
   get loreFilled(): boolean { return this.relatedPageIds.length > 0; }
+
+  // ─────────────── Noyau + rubriques (voir campaigns/entity-blocks.ts) ───────────────
+  // Le noyau est toujours affiché ; une rubrique ne l'est que si elle a du contenu ou si
+  // l'auteur l'a demandée. Les autres attendent dans « Ajouter une rubrique ».
+  readonly blocks = new BlockState<ArcBlock>();
+
+  private get filledBlocks(): ArcBlock[] {
+    return filledOf<ArcBlock>({
+      gmNotes: this.gmNotesFilled,
+      rewardsResolution: this.rewardsResolutionFilled,
+      illustrations: this.illustrationsFilled,
+      lore: this.loreFilled,
+      icon: !!this.selectedIcon
+    });
+  }
+
+  get visibleBlocks(): ArcBlock[] {
+    return visibleOf(ARC_BLOCKS, [], this.blocks.shownBlocks, this.filledBlocks);
+  }
+
+  get addableBlocks(): BlockChoice[] {
+    return choicesOf(addableOf<ArcBlock>(ARC_BLOCKS, this.visibleBlocks, this.loreId ? [] : ['lore']), ARC_BLOCK_LABELS);
+  }
+
+  shows(block: ArcBlock): boolean {
+    return this.visibleBlocks.includes(block);
+  }
+
+  addBlock(id: string): void {
+    this.blocks.add(id as ArcBlock);
+  }
 
   constructor(
     private fb: FormBuilder,
@@ -176,6 +212,7 @@ export class ArcEditComponent implements OnInit {
       this.relatedPageIds = [...(arc.relatedPageIds ?? [])];
       this.selectedIcon = arc.icon ?? null;
       this.illustrationImageIds = [...(arc.illustrationImageIds ?? [])];
+      this.illustrationPlacements = { ...(arc.illustrationPlacements ?? {}) };
       this.pageTitleService.set(arc.name);
       this.form.patchValue({
         name:        arc.name,
@@ -189,6 +226,9 @@ export class ArcEditComponent implements OnInit {
         hiddenTruth: arc.hiddenTruth ?? '',
         hooks:       arc.hooks ?? ''
       });
+
+      // Ce qui a déjà du contenu reste affiché pendant toute l'édition, même une fois vidé.
+      this.blocks.reset(this.filledBlocks);
 
       this.layoutService.show(buildCampaignSidebarConfig(campaign, allCampaigns, treeData, this.campaignId, this.translate));
     });
@@ -211,6 +251,7 @@ export class ArcEditComponent implements OnInit {
       hooks:          this.form.value.hooks,
       relatedPageIds: this.relatedPageIds,
       illustrationImageIds: this.illustrationImageIds,
+      illustrationPlacements: prunePlacements(this.illustrationPlacements, this.illustrationImageIds),
       icon:           this.selectedIcon
     }).subscribe({
       next: () => this.router.navigate(['/campaigns', this.campaignId, 'arcs', this.arcId]),

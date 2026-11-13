@@ -13,6 +13,13 @@
         </p>
       </div>
       <div class="view-actions">
+        @if (scenes.length > 0) {
+          <button type="button" class="btn-secondary" (click)="openRuleTraining()"
+            [title]="'ruleTraining.entryTitle' | translate">
+            <lucide-icon [img]="GraduationCap" [size]="14"></lucide-icon>
+            {{ 'ruleTraining.entry' | translate }}
+          </button>
+        }
         <button type="button" class="btn-secondary" (click)="openGraph()"
           [title]="'chapterView.mapTitle' | translate">
           <lucide-icon [img]="Network" [size]="14"></lucide-icon>
@@ -42,6 +49,11 @@
         <p class="view-section-empty">{{ 'chapterView.notProvided' | translate }}</p>
       }
     </section>
+    <!-- Méthode guidée suivie : ses temps, et la scène qui tient chacun. -->
+    @if (chapter.guidedMethod) {
+      <app-guided-structure [campaignId]="campaignId" [arcId]="arcId" [chapter]="chapter" [scenes]="scenes"
+        (changed)="reload()"></app-guided-structure>
+    }
     <div class="view-row">
       <section class="view-section">
         <h2 class="view-section-title"><span class="view-section-icon">🎯</span> {{ 'chapterView.playerObjectives' | translate }}</h2>
@@ -81,6 +93,11 @@
           }
         </div>
       </section>
+    }
+    <!-- Chapitre sans méthode : proposition discrète d'en suivre une (rien n'est réécrit). -->
+    @if (!chapter.guidedMethod) {
+      <app-guided-structure [campaignId]="campaignId" [arcId]="arcId" [chapter]="chapter" [scenes]="scenes"
+        [suggested]="suggestedMethod" (changed)="reload()"></app-guided-structure>
     }
   </div>
 }

@@ -5,7 +5,7 @@
   "sessionPrep": {
     "lastSessionActive": "Séance en cours : {{name}}",
     "lastSessionEnded": "Dernière séance : {{name}} (terminée)",
-    "allQuiet": "Rien à signaler : pas de quête active ni de manque sur le contenu à venir. Lancez la prochaine séance quand vous voulez.",
+    "allQuiet": "Rien à signaler : ni aventure ou quête en cours, ni manque sur le contenu à venir. Lancez la prochaine séance quand vous voulez.",
     "positionTitle": "Où en sont les joueurs",
     "inProgress": "En cours :",
     "available": "Disponibles :",
@@ -15,7 +15,7 @@
     "reopen": "Rouvrir (revenir à « non commencée »)",
     "hotspotsTitle": "Contenu probable de la prochaine séance",
     "nodeKind": {
-      "CHAPTER": "chapitre",
+      "CHAPTER": "aventure",
       "SCENE": "scène"
     },
     "gapsTitle": "À combler avant de jouer",

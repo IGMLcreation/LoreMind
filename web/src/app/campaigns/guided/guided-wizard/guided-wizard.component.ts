@@ -5,18 +5,20 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { LucideAngularModule, ArrowLeft, ArrowRight, Check, RotateCcw, Sparkles } from 'lucide-angular';
 
-import { Arc } from '../../../services/campaign.model';
+import { Arc, Chapter } from '../../../services/campaign.model';
 import { CampaignService } from '../../../services/campaign.service';
 import { GuidedSkeletonService } from '../../../services/guided-skeleton.service';
 import { ConfirmDialogService } from '../../../shared/confirm-dialog/confirm-dialog.service';
 import { WritingCoachTriggerComponent } from '../../../shared/writing-coach/writing-coach-trigger.component';
 import { GuidedAnswers, GuidedDraft, GuidedField, GuidedMethod, GuidedStep, answer } from '../guided-method.model';
 import { findGuidedMethod } from '../guided-methods';
+import { PlacementContext, placementContext } from '../guided-placement';
 import { IDEA_KEY, applySuggestions, buildSuggestRequest, hasIdea, markTouched } from '../guided-assist';
 
 /** Clés de réponse réservées à l'assistant (placement + chaînage), communes à toutes les méthodes. */
 const PLACEMENT_MODE = 'placement.mode';
 const PLACEMENT_ARC = 'placement.arcId';
+const PLACEMENT_HUB_ARC = 'placement.hubArcId';
 const PLACEMENT_NEW_ARC = 'placement.newArcName';
 const LINK_SCENES = 'link';
 
@@ -53,8 +55,19 @@ export class GuidedWizardComponent implements OnInit {
   method: GuidedMethod | null = null;
   answers: GuidedAnswers = {};
   stepIndex = 0;
-  /** Arcs linéaires de la campagne : seuls candidats pour y ranger l'aventure. */
+  /** Arcs linéaires de la campagne : l'aventure y devient un chapitre. */
   linearArcs: Arc[] = [];
+  /** Arcs de quêtes (HUB) : l'aventure y devient une quête. */
+  hubArcs: Arc[] = [];
+  /**
+   * Placement décidé par le contexte (assistant ouvert depuis un arc, campagne encore
+   * simple) : la question n'est plus posée, sauf si le MJ demande à ranger ailleurs.
+   */
+  placementContext: PlacementContext | null = null;
+  /** Le MJ a demandé à choisir lui-même où ranger l'aventure. */
+  placementOpen = false;
+  /** Chapitre vide d'une campagne « à plat » : rempli plutôt que doublé. */
+  private emptyFlatChapter: Chapter | null = null;
   /** Le placement par défaut dépend des arcs : on attend leur chargement pour le choisir. */
   private arcsLoaded = false;
   submitting = false;
@@ -67,11 +80,12 @@ export class GuidedWizardComponent implements OnInit {
       if (!this.method) return;
       this.restoreDraft();
       this.arcsLoaded = false;
-      this.campaignService.getArcs(this.campaignId).subscribe(arcs => {
-        this.linearArcs = arcs
-          .filter(a => (a.type ?? 'LINEAR') === 'LINEAR')
-          .sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
+      this.campaignService.getTree(this.campaignId).subscribe(tree => {
+        const byOrder = (a: Arc, b: Arc) => (a.order ?? 0) - (b.order ?? 0);
+        this.linearArcs = tree.arcs.filter(a => (a.type ?? 'LINEAR') === 'LINEAR').sort(byOrder);
+        this.hubArcs = tree.arcs.filter(a => a.type === 'HUB').sort(byOrder);
         this.arcsLoaded = true;
+        this.applyPlacementContext(placementContext(tree, this.route.snapshot.queryParamMap.get('arc')));
         this.applyDefaults();
       });
       this.applyDefaults();
@@ -121,9 +135,11 @@ export class GuidedWizardComponent implements OnInit {
     const step = this.step;
     if (!step) return false;
     if (step.kind === 'placement') {
-      return this.answers[PLACEMENT_MODE] === 'existing'
-        ? !!this.answers[PLACEMENT_ARC]
-        : !!answer(this.answers, PLACEMENT_NEW_ARC);
+      switch (this.answers[PLACEMENT_MODE]) {
+        case 'existing': return !!this.answers[PLACEMENT_ARC];
+        case 'quest': return !!this.answers[PLACEMENT_HUB_ARC];
+        default: return !!answer(this.answers, PLACEMENT_NEW_ARC);
+      }
     }
     return (step.fields ?? []).every(f => !f.required || !!answer(this.answers, f.key));
   }
@@ -234,12 +250,48 @@ export class GuidedWizardComponent implements OnInit {
     this.answers = a;
   }
 
+  /**
+   * Placement décidé par le contexte : assistant ouvert depuis un arc (« Nouveau chapitre »,
+   * page d'un arc ou d'un arc de quêtes), ou campagne encore simple (aucun arc, ou un seul
+   * arc d'un seul chapitre) dont le MJ n'a jamais vu la notion d'arc. La question n'est pas
+   * posée : l'étape est sautée, ou réduite à sa présentation de la méthode (`intro`).
+   */
+  private applyPlacementContext(context: PlacementContext | null): void {
+    this.placementContext = context;
+    this.emptyFlatChapter = context?.emptyChapter ?? null;
+    if (!context) return;
+    const a: GuidedAnswers = { ...this.answers, [PLACEMENT_MODE]: context.mode };
+    if (context.mode === 'existing') a[PLACEMENT_ARC] = context.arc?.id ?? '';
+    if (context.mode === 'quest') a[PLACEMENT_HUB_ARC] = context.arc?.id ?? '';
+    if (context.mode === 'new' && !answer(a, PLACEMENT_NEW_ARC)) {
+      a[PLACEMENT_NEW_ARC] = this.translate.instant('campaignDetail.defaultArcName');
+    }
+    this.answers = a;
+    const first = this.method?.steps[0];
+    if (this.stepIndex === 0 && first?.kind === 'placement' && !first.intro && this.total > 1) this.stepIndex = 1;
+    this.saveDraft();
+  }
+
+  /** Le placement vient du contexte et le MJ ne l'a pas rouvert : la question n'est pas posée. */
+  get placementDecided(): boolean {
+    return !!this.placementContext && !this.placementOpen;
+  }
+
+  /** Le MJ veut choisir lui-même où ranger l'aventure. */
+  openPlacement(): void {
+    this.placementOpen = true;
+  }
+
   /** Arc existant par défaut s'il y en a ; sinon (ou arc disparu) nouvel arc. */
   private applyPlacementDefaults(a: GuidedAnswers): void {
     a[PLACEMENT_MODE] ??= this.linearArcs.length > 0 ? 'existing' : 'new';
     if (a[PLACEMENT_MODE] === 'existing' && !this.linearArcs.some(arc => arc.id === a[PLACEMENT_ARC])) {
       a[PLACEMENT_ARC] = this.linearArcs[0]?.id ?? '';
       if (!a[PLACEMENT_ARC]) a[PLACEMENT_MODE] = 'new';
+    }
+    if (a[PLACEMENT_MODE] === 'quest' && !this.hubArcs.some(arc => arc.id === a[PLACEMENT_HUB_ARC])) {
+      a[PLACEMENT_HUB_ARC] = this.hubArcs[0]?.id ?? '';
+      if (!a[PLACEMENT_HUB_ARC]) a[PLACEMENT_MODE] = this.linearArcs.length > 0 ? 'existing' : 'new';
     }
   }
 
@@ -250,10 +302,21 @@ export class GuidedWizardComponent implements OnInit {
   }
 
   get placementLabel(): string {
-    if (this.answers[PLACEMENT_MODE] === 'existing') {
-      return this.linearArcs.find(a => a.id === this.answers[PLACEMENT_ARC])?.name ?? '';
+    switch (this.answers[PLACEMENT_MODE]) {
+      case 'existing': return this.linearArcs.find(a => a.id === this.answers[PLACEMENT_ARC])?.name ?? '';
+      case 'quest': return this.hubArcs.find(a => a.id === this.answers[PLACEMENT_HUB_ARC])?.name ?? '';
+      default: return answer(this.answers, PLACEMENT_NEW_ARC) ?? '';
     }
-    return answer(this.answers, PLACEMENT_NEW_ARC) ?? '';
+  }
+
+  /** L'aventure devient une quête (arc de quêtes) plutôt qu'un chapitre. */
+  get asQuest(): boolean {
+    return this.answers[PLACEMENT_MODE] === 'quest';
+  }
+
+  /** Campagne encore simple : on ne parle pas d'arc au MJ, même dans le récapitulatif. */
+  get hidesArc(): boolean {
+    return this.placementDecided && !!this.placementContext?.simple;
   }
 
   get linkScenes(): boolean {
@@ -272,12 +335,21 @@ export class GuidedWizardComponent implements OnInit {
   create(): void {
     const draft = this.draft;
     if (!draft || this.submitting) return;
-    const existing = this.answers[PLACEMENT_MODE] === 'existing';
+    const mode = this.answers[PLACEMENT_MODE];
+    const existing = mode === 'existing';
+    const quest = mode === 'quest';
+    let arcId: string | null = null;
+    if (existing) arcId = this.answers[PLACEMENT_ARC];
+    else if (quest) arcId = this.answers[PLACEMENT_HUB_ARC];
+    // Campagne « à plat » : son chapitre vide est rempli plutôt que doublé.
+    const fill = existing && this.emptyFlatChapter?.arcId === arcId ? this.emptyFlatChapter : null;
     this.submitting = true;
     this.error = null;
     this.skeletonService.create(this.campaignId, {
-      arcId: existing ? this.answers[PLACEMENT_ARC] : null,
-      newArcName: existing ? null : answer(this.answers, PLACEMENT_NEW_ARC),
+      arcId,
+      newArcName: existing || quest ? null : answer(this.answers, PLACEMENT_NEW_ARC),
+      asQuest: quest,
+      intoChapterId: fill?.id ?? null,
       chapter: draft.chapter,
       scenes: draft.scenes,
       linkSequentially: this.offersChain(draft) && this.linkScenes,
@@ -285,11 +357,14 @@ export class GuidedWizardComponent implements OnInit {
       links: (draft.links ?? []).map(l => ({
         from: l.from, to: l.to, kind: l.kind, label: this.translate.instant(this.k(`links.${l.labelKey}`))
       })),
-      clock: draft.clock ?? null
+      clock: draft.clock ?? null,
+      method: this.method?.id ?? null
     }).subscribe({
       next: result => {
         this.clearDraft();
-        this.router.navigate(['/campaigns', this.campaignId, 'arcs', result.arcId, 'chapters', result.chapterId]);
+        this.router.navigate(result.questId
+          ? ['/campaigns', this.campaignId, 'quests', result.questId]
+          : ['/campaigns', this.campaignId, 'arcs', result.arcId, 'chapters', result.chapterId]);
       },
       error: () => {
         this.submitting = false;

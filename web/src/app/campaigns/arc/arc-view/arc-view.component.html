@@ -13,6 +13,14 @@
         </p>
       </div>
       <div class="view-actions">
+        <!-- Arc linéaire : écrire son prochain chapitre avec une méthode guidée. -->
+        @if ((arc.type ?? 'LINEAR') === 'LINEAR') {
+          <a class="btn-secondary btn-guided-entry" [routerLink]="['/campaigns', campaignId, 'guided']"
+            [queryParams]="{ arc: arcId }" [title]="'guided.arcEntryTitle' | translate">
+            <lucide-icon [img]="Sparkles" [size]="14"></lucide-icon>
+            {{ 'guided.entry' | translate }}
+          </a>
+        }
         <button type="button" class="btn-primary" (click)="editMode()">
           <lucide-icon [img]="Pencil" [size]="14"></lucide-icon>
           {{ 'common.edit' | translate }}
@@ -37,15 +45,24 @@
         <p class="view-section-empty">{{ 'arcView.notProvided' | translate }}</p>
       }
     </section>
-    <!-- Arc HUB : ses quêtes rattachées (entité Quête réelle, avec déblocage/progression). -->
+    <!-- Arc HUB (« à ordre libre ») : ses quêtes rattachées (entité Quête réelle, avec
+    déblocage/progression), présentées à l'auteur comme les aventures de l'arc. -->
     @if (arc.type === 'HUB') {
       <section class="view-section">
         <div class="hub-section-header">
-          <h2 class="view-section-title"><span class="view-section-icon">🏳️</span> {{ 'arcView.questsTitle' | translate }}</h2>
-          <button type="button" class="btn-primary" (click)="createQuest()">
-            <lucide-icon [img]="Plus" [size]="14"></lucide-icon>
-            {{ 'arcView.createQuest' | translate }}
-          </button>
+          <h2 class="view-section-title"><span class="view-section-icon">📖</span> {{ 'arcView.questsTitle' | translate }}</h2>
+          <div class="hub-section-actions">
+            <!-- Écrire la quête question par question (elle garde sa méthode). -->
+            <a class="btn-secondary btn-guided-entry" [routerLink]="['/campaigns', campaignId, 'guided']"
+              [queryParams]="{ arc: arcId }" [title]="'guided.questEntryTitle' | translate">
+              <lucide-icon [img]="Sparkles" [size]="14"></lucide-icon>
+              {{ 'guided.questEntry' | translate }}
+            </a>
+            <button type="button" class="btn-primary" (click)="createQuest()">
+              <lucide-icon [img]="Plus" [size]="14"></lucide-icon>
+              {{ 'arcView.createQuest' | translate }}
+            </button>
+          </div>
         </div>
         @if (hubQuests.length > 0) {
           <div class="hub-quest-grid">

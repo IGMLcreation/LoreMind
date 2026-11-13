@@ -1,4 +1,5 @@
-import { Component, OnInit } from '@angular/core';
+import { Component, OnInit, ViewChild } from '@angular/core';
+import { map, of, switchMap } from 'rxjs';
 
 import { ActivatedRoute, Router } from '@angular/router';
 import { FormsModule } from '@angular/forms';
@@ -25,9 +26,11 @@ import { WritingCoachTriggerComponent } from '../../../shared/writing-coach/writ
  * libre remplace par un formulaire dynamique pilote par le npcTemplate du
  * GameSystem associe a la campagne.
  */
+import { SheetSpellsComponent } from '../../sheet-spells/sheet-spells.component';
+
 @Component({
     selector: 'app-npc-edit',
-    imports: [FormsModule, LucideAngularModule, TranslatePipe, AiChatDrawerComponent, DynamicFieldsFormComponent, SingleImagePickerComponent, LoreLinkPickerComponent, WritingCoachTriggerComponent],
+    imports: [FormsModule, LucideAngularModule, TranslatePipe, AiChatDrawerComponent, DynamicFieldsFormComponent, SingleImagePickerComponent, SheetSpellsComponent, LoreLinkPickerComponent, WritingCoachTriggerComponent],
     templateUrl: './npc-edit.component.html',
     styleUrls: ['./npc-edit.component.scss']
 })
@@ -73,6 +76,9 @@ export class NpcEditComponent implements OnInit {
   /** Rôle dans l'histoire (fiche indépendante du système de jeu). */
   story: NpcStory = { role: null };
   readonly roles = NPC_ROLES;
+
+  /** Sorts connus de la fiche : enregistrés après elle (cf. submit). */
+  @ViewChild(SheetSpellsComponent) private sheetSpells?: SheetSpellsComponent;
 
   constructor(
     private route: ActivatedRoute,
@@ -170,8 +176,19 @@ export class NpcEditComponent implements OnInit {
     const req = this.npcId
       ? this.service.update(this.npcId, { ...payload, id: this.npcId, order: this.order })
       : this.service.create(payload);
-    req.subscribe({
-      next: (saved) => {
+    // Les sorts connus partent une fois la fiche enregistrée : elle a alors un identifiant.
+    req.pipe(
+      switchMap(saved => (this.sheetSpells?.save(saved.id) ?? of(true))
+        .pipe(map(spellsSaved => ({ saved, spellsSaved }))))
+    ).subscribe({
+      next: ({ saved, spellsSaved }) => {
+        if (!spellsSaved) {
+          // La fiche est enregistrée, pas ses sorts : on reste sur son édition pour réessayer.
+          if (isCreation && saved.id) {
+            this.router.navigate(['/campaigns', this.campaignId, 'npcs', saved.id, 'edit']);
+          }
+          return;
+        }
         if (isCreation && saved.id) {
           this.router.navigate(['/campaigns', this.campaignId, 'npcs', saved.id]);
         } else {

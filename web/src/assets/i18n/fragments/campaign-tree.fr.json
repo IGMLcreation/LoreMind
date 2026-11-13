@@ -5,9 +5,9 @@
     "newNpc": "Nouveau PNJ",
     "newScene": "Nouvelle scène",
     "scenesGroup": "Scènes",
-    "quests": "Quêtes",
-    "newQuest": "Nouvelle quête",
-    "newChapter": "Nouveau chapitre",
+    "quests": "Quêtes annexes",
+    "newQuest": "Nouvelle quête annexe",
+    "newChapter": "Nouvelle aventure",
     "randomTables": "Tables aléatoires",
     "newTable": "Nouvelle table",
     "notebooks": "Ateliers (IA + PDF)",
@@ -19,6 +19,8 @@
     "allCampaigns": "Toutes les campagnes",
     "sectionCharacters": "Personnages",
     "sectionNarration": "Narration",
-    "sectionTools": "Outils"
+    "sectionTools": "Outils",
+    "adventuresGroup": "Aventures",
+    "newAdventure": "Nouvelle aventure"
   }
 }

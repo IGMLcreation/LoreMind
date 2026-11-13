@@ -2,17 +2,35 @@ import { editionPreset, toExportOptions, toggleSection, PdfExportChoice } from '
 import { safeFileName } from '../../../shared/download.util';
 
 describe('PDF export presets', () => {
-  const gm = (): PdfExportChoice => ({ edition: 'gm', format: 'A4', print: false, ...editionPreset('gm') });
+  const gm = (): PdfExportChoice => ({
+    edition: 'gm', format: 'A4', print: false, theme: 'classic', shortNames: false, ...editionPreset('gm'),
+  });
 
   it('GM edition = complete booklet, whole lore', () => {
     expect(toExportOptions(gm())).toEqual({
       edition: 'gm', format: 'A4', print: false,
       sections: ['NARRATIVE', 'QUESTS', 'NPCS', 'ENEMIES', 'TABLES', 'LORE', 'APPENDIX', 'MAPS'], lore: 'ALL',
+      theme: 'classic', shortNames: false,
     });
   });
 
+  it('passes the short-name references option through', () => {
+    expect(toExportOptions({ ...gm(), shortNames: true })!.shortNames).toBe(true);
+  });
+
+  it('carries the theme along with any format and print mode', () => {
+    for (const format of ['A4', 'A5', 'LETTER'] as const) {
+      for (const print of [false, true]) {
+        const o = toExportOptions({ ...gm(), format, print, theme: 'parchment' })!;
+        expect(o).toMatchObject({ theme: 'parchment', format, print });
+      }
+    }
+  });
+
   it('player edition preselects player-safe parts and linked lore only', () => {
-    const o = toExportOptions({ edition: 'player', format: 'A5', print: true, ...editionPreset('player') })!;
+    const o = toExportOptions({
+      edition: 'player', format: 'A5', print: true, theme: 'classic', shortNames: false, ...editionPreset('player'),
+    })!;
     expect(o.sections).toEqual(['NARRATIVE', 'NPCS', 'LORE', 'MAPS']);
     expect(o.lore).toBe('LINKED');
     expect(o.format).toBe('A5');

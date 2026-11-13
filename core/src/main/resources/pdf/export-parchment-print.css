@@ -1,0 +1,8 @@
+/* Theme « Parchemin », mode impression : surcharges ajoutees en dernier. Ni fond parchemin
+   (PdfParchmentDecor ne le dessine pas) ni aplats de couleur ; les filets et la typographie
+   portent la hierarchie.
+   ATTENTION : ce CSS est injecte tel quel dans le document XML — ni esperluette ni chevron ici. */
+.readaloud, .secret, .combat, .warning, .card { background: none; }
+.stats-table tr.alt td, .stats-table tr.alt th { background: none; border-bottom: .5pt solid #b9a273; }
+.cover-art img { border-width: .75pt; }
+.frame { background: none; }

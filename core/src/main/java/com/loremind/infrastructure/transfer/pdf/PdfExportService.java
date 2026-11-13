@@ -5,21 +5,29 @@ import com.loremind.domain.campaigncontext.bestiary.NpcStory;
 import com.loremind.domain.campaigncontext.quest.NodeType;
 import com.loremind.domain.campaigncontext.quest.Prerequisite;
 import com.loremind.domain.campaigncontext.quest.QuestNodeRef;
+import com.loremind.application.campaigncontext.ImplicitArc;
 import com.loremind.domain.campaigncontext.structure.ArcType;
+import com.loremind.domain.campaigncontext.structure.ImagePlacement;
 import com.loremind.domain.campaigncontext.structure.Room;
 import com.loremind.domain.campaigncontext.structure.RoomBranch;
 import com.loremind.domain.campaigncontext.structure.SceneBranch;
+import com.loremind.domain.shared.template.FieldType;
 import com.loremind.domain.shared.template.TemplateField;
 import com.loremind.infrastructure.persistence.entity.*;
 import com.loremind.infrastructure.persistence.jpa.*;
 import com.loremind.infrastructure.transfer.pdf.PdfExportOptions.LoreScope;
 import com.loremind.infrastructure.transfer.pdf.PdfExportOptions.Section;
 import com.openhtmltopdf.outputdevice.helper.BaseRendererBuilder;
+import com.openhtmltopdf.pdfboxout.PagePosition;
+import com.openhtmltopdf.pdfboxout.PdfBoxRenderer;
 import com.openhtmltopdf.pdfboxout.PdfRendererBuilder;
+import com.openhtmltopdf.render.Box;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 
+import java.awt.Color;
+import java.awt.image.BufferedImage;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
@@ -57,10 +65,30 @@ public class PdfExportService {
     private static final double ILLUSTRATION_MAX_HEIGHT_CM = 11.0;
     /** Hauteur max affichee d'un portrait de fiche (colonne de 3cm de large). */
     private static final double PORTRAIT_MAX_HEIGHT_CM = 4.5;
+    /** Largeur d'un portrait encadre (theme Parchemin), cadre compris. */
+    private static final double PORTRAIT_FRAMED_WIDTH_CM = 3.3;
 
     // ----- Libelles/police repetes (S1192 ; fragments HTML generiques dans PdfHtml) -----
     private static final String FONT_SERIF = "DejaVu Serif";
     private static final String FONT_SANS = "DejaVu Sans";
+    /** Theme Parchemin : serif de lecture et capitales de titrage (toutes deux sous licence OFL). */
+    private static final String FONT_PARCHMENT_TEXT = "Crimson Text";
+    private static final String FONT_PARCHMENT_TITLE = "Cinzel";
+    /** Crimson Text a un oeil plus petit que DejaVu : corps agrandi pour une lecture equivalente. */
+    private static final double PARCHMENT_BODY_SCALE = 1.1;
+    /** Teinte claire du theme Parchemin : fond des fiches, et sous les images a zones transparentes. */
+    private static final Color PARCHMENT_MATTE = new Color(0xf8f2de);
+    /**
+     * Part de la hauteur utile d'une page qu'un bandeau d'ouverture peut occuper, et part qu'un
+     * bloc insecable (image, image habillee) peut occuper dans une colonne. Les deux se tiennent :
+     * sous un bandeau et ses titres, il doit rester de quoi loger le plus haut bloc insecable — le
+     * moteur ne sait le repousser qu'une fois, dans la colonne voisine de la MEME page ; s'il n'y
+     * tient pas non plus, il est coupe au bas de la page.
+     */
+    private static final double BANNER_MAX_HEIGHT_RATIO = 0.40;
+    static final double UNBREAKABLE_MAX_HEIGHT_RATIO = 0.44;
+    /** Ouverture de la couverture illustree a fond perdu (reperee pour ne pas la recouvrir). */
+    private static final String ILLUSTRATED_COVER_OPEN = "<div class=\"cover cover-illustrated\">";
     private static final String ANCHOR_PART_NARRATIVE = "part-narrative";
     private static final String LABEL_DESCRIPTION = "Description";
     private static final String LABEL_OBJECTIFS_JOUEURS = "Objectifs joueurs";
@@ -118,18 +146,41 @@ public class PdfExportService {
     /** Construit le PDF de la campagne selon les options. @throws NoSuchElementException si absente. */
     public byte[] export(String campaignId, PdfExportOptions options) {
         options = options != null ? options : PdfExportOptions.defaults();
-        String xhtml = xhtml(campaignId, options);
+        CampaignJpaEntity campaign = campaign(campaignId);
+        // Une image « fondue en bas de page » n'a sa place qu'une fois la mise en page faite. Si
+        // le blanc ne suffit pas, le livret est recompose sans elle (elle reprend sa place
+        // ordinaire) : deux passes au plus, et une seule quand rien n'est a fondre.
+        Set<String> unfaded = new HashSet<>();
+        List<FadeSlot> slots = new ArrayList<>();
+        byte[] pdf = render(buildXhtml(campaign, options, unfaded, slots), options, slots, unfaded);
+        if (pdf != null) return pdf;
+        slots = new ArrayList<>();
+        return render(buildXhtml(campaign, options, unfaded, slots), options, slots, null);
+    }
+
+    /**
+     * Rend le document. Null si une image a fondre n'a pas la place qu'il lui faut : son
+     * identifiant est alors ajoute a {@code rejected} (non nul a la premiere passe seulement).
+     */
+    private byte[] render(String xhtml, PdfExportOptions options, List<FadeSlot> slots, Set<String> rejected) {
         try {
             ByteArrayOutputStream out = new ByteArrayOutputStream();
             PdfRendererBuilder builder = new PdfRendererBuilder();
             builder.useFastMode();
-            registerFonts(builder);
+            registerFonts(builder, options);
             builder.withHtmlContent(xhtml, null);
             builder.toStream(out);
             try (var renderer = builder.buildPdfRenderer(); var document = renderer.getPdfDocument()) {
                 renderer.layout();
                 renderer.createPDFWithoutClosing();
-                PdfPageOrnaments.draw(document, options);
+                // Le moteur ne sait situer un element sur sa page qu'une fois les pages ecrites.
+                List<PdfParchmentDecor.Fade> fades = placeFades(renderer, options, slots, rejected);
+                if (fades == null) return null;
+                if (options.parchment()) {
+                    PdfParchmentDecor.draw(document, options, xhtml.contains(ILLUSTRATED_COVER_OPEN), fades);
+                } else {
+                    PdfPageOrnaments.draw(document, options);
+                }
                 document.save(out);
             }
             return out.toByteArray();
@@ -140,7 +191,56 @@ public class PdfExportService {
 
     /** Document XHTML intermédiaire (exposé au paquet pour les tests de contenu). */
     String xhtml(String campaignId, PdfExportOptions options) {
-        return buildXhtml(campaign(campaignId), options != null ? options : PdfExportOptions.defaults());
+        return buildXhtml(campaign(campaignId), options != null ? options : PdfExportOptions.defaults(),
+                Set.of(), new ArrayList<>());
+    }
+
+    // ====================================================================== Images fondues
+
+    /** Emplacement reserve dans la page pour une image fondue, dessinee apres la pagination. */
+    record FadeSlot(String anchor, String mark, String imageId, PdfBrushFade.Edge edge, double aspect) {}
+
+    private static final java.util.regex.Pattern FADE_ANCHOR = java.util.regex.Pattern.compile("^fade-(top|bottom|mark)-\\d+$");
+
+    /**
+     * Situe chaque image fondue d'apres la position, apres mise en page, de son emplacement
+     * reserve. Null si l'une d'elles n'a pas la place voulue et qu'une seconde passe est
+     * possible ({@code rejected} non nul) ; a la seconde passe, une image sans place n'est
+     * simplement pas dessinee.
+     */
+    private List<PdfParchmentDecor.Fade> placeFades(PdfBoxRenderer renderer, PdfExportOptions options,
+                                                    List<FadeSlot> slots, Set<String> rejected) {
+        List<PdfParchmentDecor.Fade> fades = new ArrayList<>();
+        if (slots.isEmpty()) return fades;
+        Map<String, PagePosition<Box>> positions = new HashMap<>();
+        for (PagePosition<Box> p : renderer.findPagePositionsByID(FADE_ANCHOR)) positions.put(p.getId(), p);
+        boolean retry = false;
+        for (FadeSlot slot : slots) {
+            PagePosition<Box> p = positions.get(slot.anchor());
+            PdfParchmentDecor.Area area = p == null ? null : PdfParchmentDecor.fadeArea(options.format(), slot.edge(),
+                    p.getY(), p.getHeight(), slot.aspect());
+            PdfBrushFade.Edge edge = slot.edge();
+            // Pas de blanc sur toute la largeur : en deux colonnes, il en reste peut-etre sous la
+            // fin du texte, dans la colonne de droite (repere pose en fin de chapitre ou d'arc).
+            PagePosition<Box> mark = slot.mark() == null ? null : positions.get(slot.mark());
+            if (area == null && p != null && mark != null && mark.getPageNo() == p.getPageNo()) {
+                area = PdfParchmentDecor.cornerArea(options.format(), mark.getX(), mark.getY(), mark.getHeight());
+                edge = PdfBrushFade.Edge.TOP_LEFT;
+            }
+            if (area == null) {
+                if (rejected != null) {
+                    rejected.add(slot.imageId());
+                    retry = true;
+                }
+                continue;
+            }
+            BufferedImage image = imageEncoder.raster(slot.imageId(),
+                    PdfImageEncoder.Spec.of(PdfImageEncoder.ILLUSTRATION_MAX).cropped(area.width() / area.height()));
+            if (image != null) {
+                fades.add(new PdfParchmentDecor.Fade(p.getPageNo(), area, image, edge, slot.imageId().hashCode()));
+            }
+        }
+        return retry ? null : fades;
     }
 
     private CampaignJpaEntity campaign(String campaignId) {
@@ -157,7 +257,16 @@ public class PdfExportService {
      * (subset=true) : seuls les glyphes utilises entrent dans le PDF.
      * Si une ressource manque, le CSS retombe sur serif/sans-serif de base.
      */
-    private void registerFonts(PdfRendererBuilder builder) {
+    private void registerFonts(PdfRendererBuilder builder, PdfExportOptions options) {
+        if (options.parchment()) {
+            // DejaVu reste enregistree a la suite : repli glyphe par glyphe (fleches, ≈, cyrillique...).
+            font(builder, "/fonts/CrimsonText-Regular.ttf", FONT_PARCHMENT_TEXT, 400, BaseRendererBuilder.FontStyle.NORMAL);
+            font(builder, "/fonts/CrimsonText-Bold.ttf", FONT_PARCHMENT_TEXT, 700, BaseRendererBuilder.FontStyle.NORMAL);
+            font(builder, "/fonts/CrimsonText-Italic.ttf", FONT_PARCHMENT_TEXT, 400, BaseRendererBuilder.FontStyle.ITALIC);
+            font(builder, "/fonts/CrimsonText-BoldItalic.ttf", FONT_PARCHMENT_TEXT, 700, BaseRendererBuilder.FontStyle.ITALIC);
+            font(builder, "/fonts/Cinzel-Regular.ttf", FONT_PARCHMENT_TITLE, 400, BaseRendererBuilder.FontStyle.NORMAL);
+            font(builder, "/fonts/Cinzel-Bold.ttf", FONT_PARCHMENT_TITLE, 700, BaseRendererBuilder.FontStyle.NORMAL);
+        }
         font(builder, "/fonts/DejaVuSerif.ttf", FONT_SERIF, 400, BaseRendererBuilder.FontStyle.NORMAL);
         font(builder, "/fonts/DejaVuSerif-Bold.ttf", FONT_SERIF, 700, BaseRendererBuilder.FontStyle.NORMAL);
         font(builder, "/fonts/DejaVuSerif-Italic.ttf", FONT_SERIF, 400, BaseRendererBuilder.FontStyle.ITALIC);
@@ -190,6 +299,8 @@ public class PdfExportService {
         final PdfExportOptions opt;
         /** Version MJ : les contenus reserves au MJ (secrets, consequences, combats...) sont rendus. */
         final boolean gm;
+        /** Theme Parchemin : textes d'ouverture sans libelle (lettrine), fiches d'adversaires en bloc de stats. */
+        final boolean parchment;
         final StringBuilder body = new StringBuilder();
         /** Cartes rendues en annexe (par scene), ou null si l'annexe Cartes n'est pas demandee. */
         Map<Long, List<PdfAppendices.MapPage>> maps;
@@ -202,10 +313,25 @@ public class PdfExportService {
         int randomTables;
         int lorePages;
         private boolean columns;
+        /** Images deja preparees pendant cet export (une ouverture ou une image habillee est d'abord mesuree). */
+        private final Map<String, PdfImage> images = new HashMap<>();
+        /** Longueur du corps juste apres le dernier element qui laisse le texte en haut d'une page. */
+        private int pageTopMark = -1;
+        /** Largeur utile dans la fiche en cours (champs IMAGE d'une fiche ou d'une page de lore) ; 0 hors fiche. */
+        double cardWidthCm;
+        /** Images qui ne peuvent pas etre fondues dans la page (pas la place) : elles reprennent leur place ordinaire. */
+        Set<String> unfaded = Set.of();
+        /** Emplacements reserves aux images fondues, dans l'ordre du livret. */
+        List<FadeSlot> fades = new ArrayList<>();
+        /** Repere pose a la fin du texte courant, en attente de l'emplacement d'image fondue qui le suit. */
+        String fadeMark;
+        /** L'unique arc est l'arc cree d'office : ni titre, ni entree de sommaire, ni signet a son nom. */
+        boolean implicitArc;
 
         Ctx(PdfExportOptions opt) {
             this.opt = opt;
             this.gm = opt.gmContent();
+            this.parchment = opt.parchment();
         }
 
         void addToc(int level, String title, String anchor) {
@@ -219,13 +345,59 @@ public class PdfExportService {
 
         /** Le petit format garde une colonne ; les tables et cartes restent hors du flux. */
         void beginColumns() {
-            columns = opt.format() == PdfExportOptions.PageFormat.A4;
+            columns = opt.format() == PdfExportOptions.PageFormat.A4
+                    || (parchment && opt.format() == PdfExportOptions.PageFormat.LETTER);
             if (columns) body.append("<div class=\"editorial-flow\">");
         }
 
         void endColumns() {
             if (columns) body.append(DIV_CLOSE);
             columns = false;
+        }
+
+        /** Rien n'a ete ecrit depuis : seul un titre precede, en haut d'une page. */
+        void markPageTop() {
+            pageTopMark = body.length();
+        }
+
+        boolean atPageTop() {
+            return pageTopMark == body.length();
+        }
+
+        double textHeightCm() {
+            PdfExportOptions.PageFormat f = opt.format();
+            return f.heightCm - f.marginTopCm - f.marginBottomCm;
+        }
+
+        double bodyPt() {
+            return opt.format().bodyPt * (parchment ? PARCHMENT_BODY_SCALE : 1);
+        }
+
+        /** Geometrie du texte courant, la ou l'on ecrit (colonne ou pleine largeur). */
+        PdfFigures.Measure measure() {
+            return new PdfFigures.Measure(contentWidthCm(), textHeightCm(), bodyPt(), columns);
+        }
+
+        /** Preparation des illustrations : sur parchemin, la transparence s'aplatit sur la teinte claire. */
+        PdfImageEncoder.Spec imageSpec(int maxDim) {
+            PdfImageEncoder.Spec spec = PdfImageEncoder.Spec.of(maxDim);
+            return opt.parchmentBackground() ? spec.matte(PARCHMENT_MATTE) : spec;
+        }
+
+        /**
+         * Texte d'ouverture d'un arc, d'un chapitre ou d'une quete (reserve au MJ). Classique :
+         * champ « Description ». Parchemin : texte courant sans libelle, lettrine si le premier
+         * paragraphe couvre au moins trois lignes.
+         */
+        void opening(String value) {
+            if (!gm) return;
+            if (parchment) lead(body, value, dropCapMinChars());
+            else block(body, LABEL_DESCRIPTION, value);
+        }
+
+        /** Longueur a partir de laquelle un paragraphe couvre la hauteur d'une lettrine (trois lignes). */
+        int dropCapMinChars() {
+            return columns ? 175 : 270;
         }
 
         /** Champ reserve au MJ : absent de la version joueurs. */
@@ -239,7 +411,8 @@ public class PdfExportService {
         }
     }
 
-    private String buildXhtml(CampaignJpaEntity campaign, PdfExportOptions opt) {
+    private String buildXhtml(CampaignJpaEntity campaign, PdfExportOptions opt, Set<String> unfaded,
+                              List<FadeSlot> fadeSlots) {
         List<TemplateField> npcTemplate = resolveTemplate(campaign.getGameSystemId(), true);
         List<TemplateField> enemyTemplate = resolveTemplate(campaign.getGameSystemId(), false);
         CampaignPublication pub = campaign.getPublication() != null
@@ -249,6 +422,8 @@ public class PdfExportService {
         // et le sommaire sont assembles ensuite en tete de document.
         Structure st = structureLoader.load(campaign);
         Ctx ctx = new Ctx(opt);
+        ctx.unfaded = unfaded;
+        ctx.fades = fadeSlots;
         // Cartes encodees d'abord : les scenes y renvoient au lieu de les afficher en petit.
         if (opt.includes(Section.MAPS)) ctx.maps = PdfAppendices.collectMaps(st, imageEncoder);
         List<PersonaRow> npcRows = opt.includes(Section.NPCS) ? npcEntries(campaign) : List.of();
@@ -263,7 +438,12 @@ public class PdfExportService {
         personas(ctx, "part-enemies", "Bestiaire", enemyRows, enemyTemplate, true);
         if (opt.includes(Section.TABLES)) randomTables(ctx, campaign);
         if (opt.includes(Section.LORE)) lore(ctx, campaign, st);
-        if (opt.includes(Section.APPENDIX) && ctx.gm) appendix(ctx, st, npcRows, enemyRows);
+        // Fiches citees dans le texte : renvoi « (p. N) » et lien, AVANT les annexes (leurs index
+        // listent les scenes ou chaque fiche apparait) et sans toucher aux pages de cartes.
+        Map<String, Set<String>> mentions = PdfMentions
+                .of(mentionEntities(npcRows, enemyRows), loreTitles(campaign), opt.shortNameRefs(), ctx.body)
+                .linkInto(ctx.body);
+        if (opt.includes(Section.APPENDIX) && ctx.gm) appendix(ctx, st, npcRows, enemyRows, mentions);
         if (ctx.maps != null) PdfAppendices.mapsPart(ctx, ctx.maps);
 
         StringBuilder full = new StringBuilder();
@@ -285,16 +465,40 @@ public class PdfExportService {
      * Annexes MJ : revelations et indices, index des PNJ et des adversaires (avec leurs
      * apparitions). Les index ne listent que les fiches presentes dans le livret.
      */
-    private void appendix(Ctx ctx, Structure st, List<PersonaRow> npcRows, List<PersonaRow> enemyRows) {
+    private void appendix(Ctx ctx, Structure st, List<PersonaRow> npcRows, List<PersonaRow> enemyRows,
+                          Map<String, Set<String>> mentions) {
         StringBuilder annex = new StringBuilder();
         PdfAppendices.revelations(annex, st);
-        PdfAppendices.index(annex, "annex-npcs", "Index des PNJ", indexRows(npcRows, "npc-"), null);
+        // Apparitions : adversaires lies aux scenes (structure) et fiches citees dans leur texte.
+        Map<String, List<String>> appearances = PdfAppendices.appearances(st, mentions);
+        PdfAppendices.index(annex, "annex-npcs", "Index des PNJ", indexRows(npcRows, "npc-"), appearances);
         PdfAppendices.index(annex, "annex-enemies", "Index des adversaires", indexRows(enemyRows, "enemy-"),
-                PdfAppendices.enemyAppearances(st));
+                appearances);
         if (annex.isEmpty()) return;
         ctx.body.append("<h1 class=\"part\" id=\"part-annex\">Annexes</h1>").append(annex);
         ctx.addToc(0, "Annexes", "part-annex");
         ctx.bookmarks.append(bookmark("Annexes", "part-annex", ""));
+    }
+
+    /** Fiches presentes dans le livret : les seules que le texte peut citer avec un renvoi. */
+    private static List<PdfMentions.Entity> mentionEntities(List<PersonaRow> npcRows, List<PersonaRow> enemyRows) {
+        List<PdfMentions.Entity> out = new ArrayList<>();
+        for (PersonaRow r : npcRows) out.add(new PdfMentions.Entity("npc-" + r.id(), r.name(), true));
+        for (PersonaRow r : enemyRows) out.add(new PdfMentions.Entity("enemy-" + r.id(), r.name(), false));
+        return out;
+    }
+
+    /** Titres des pages de lore : un lieu ou une faction ne doit pas passer pour le nom court d'un PNJ. */
+    private List<String> loreTitles(CampaignJpaEntity campaign) {
+        String loreId = campaign.getLoreId();
+        if (loreId == null || loreId.isBlank()) return List.of();
+        try {
+            List<String> titles = new ArrayList<>();
+            for (PageJpaEntity p : pageRepo.findByLoreId(Long.parseLong(loreId))) titles.add(p.getTitle());
+            return titles;
+        } catch (NumberFormatException e) {
+            return List.of();
+        }
     }
 
     private static List<PdfAppendices.IndexRow> indexRows(List<PersonaRow> rows, String anchorPrefix) {
@@ -336,9 +540,10 @@ public class PdfExportService {
      */
     private void cover(StringBuilder b, Ctx ctx, CampaignJpaEntity c, CampaignPublication pub) {
         boolean published = pub.hasContent();
+        if (ctx.parchment && !ctx.opt.printFriendly() && parchmentCover(b, ctx, c, pub)) return;
         PdfImage art = imageEncoder.image(pub.coverImageId(), PdfImageEncoder.ILLUSTRATION_MAX);
         if (art != null && ctx.opt.format() == PdfExportOptions.PageFormat.A4 && !ctx.opt.printFriendly()) {
-            illustratedCover(b, ctx, c, pub, art);
+            illustratedCover(b, ctx, c, pub, coverArtWithinPage(pub.coverImageId(), art));
             return;
         }
         b.append("<div class=\"cover").append(art != null ? " has-art" : "").append("\">");
@@ -374,20 +579,58 @@ public class PdfExportService {
         b.append(DIV_CLOSE);
     }
 
+    /**
+     * Image de la couverture A4 illustree : telle quelle si elle est au format de la page ou plus
+     * large (ses cotes depassent, hors page) ; recadree en hauteur si elle est plus haute que la
+     * page — sinon elle deborderait sur la page 2 et masquerait le haut des credits (le moteur
+     * ne rogne pas d'une page a l'autre).
+     */
+    private PdfImage coverArtWithinPage(String imageId, PdfImage art) {
+        double page = 29.7 / 21.0;
+        if ((double) art.h() / art.w() <= page) return art;
+        PdfImage cropped = imageEncoder.image(imageId,
+                PdfImageEncoder.Spec.of(PdfImageEncoder.ILLUSTRATION_MAX).cropped(1 / page));
+        return cropped != null ? cropped : art;
+    }
+
     /** Couverture A4 illustree : image a fond perdu et cartouche contraste, sans etirer l'image. */
     private static void illustratedCover(StringBuilder b, Ctx ctx, CampaignJpaEntity c,
                                          CampaignPublication pub, PdfImage art) {
         double scale = Math.max(21.0 / art.w(), 29.7 / art.h());
         double width = art.w() * scale, height = art.h() * scale;
-        b.append("<div class=\"cover cover-illustrated\"><img class=\"cover-background\" style=\"width:")
+        b.append(ILLUSTRATED_COVER_OPEN).append("<img class=\"cover-background\" style=\"width:")
                 .append(cm(width)).append(";height:").append(cm(height))
                 .append(";left:").append(cm((21.0 - width) / 2))
                 .append(";top:").append(cm((29.7 - height) / 2))
-                .append("\" src=\"").append(art.uri()).append("\"/>")
-                .append("<div class=\"cover-caption\">");
+                .append("\" src=\"").append(art.uri()).append("\"/>");
+        coverCaption(b, ctx, c, pub, 1.0);
+    }
+
+    /**
+     * Couverture illustree du theme Parchemin, a fond perdu dans TOUS les formats : l'image est
+     * recadree au format de la page avant d'etre posee (une image plus haute que la page
+     * deborderait sur la suivante). Faux, sans rien ecrire, s'il n'y a pas d'image exploitable.
+     */
+    private boolean parchmentCover(StringBuilder b, Ctx ctx, CampaignJpaEntity c, CampaignPublication pub) {
+        PdfExportOptions.PageFormat f = ctx.opt.format();
+        PdfImage art = imageEncoder.image(pub.coverImageId(),
+                PdfImageEncoder.Spec.of(PdfImageEncoder.ILLUSTRATION_MAX).cropped(f.widthCm / f.heightCm));
+        if (art == null) return false;
+        b.append(ILLUSTRATED_COVER_OPEN).append("<img class=\"cover-background\" style=\"width:")
+                .append(PdfFigures.len(f.widthCm)).append(";height:")
+                .append(PdfFigures.len(f.heightCm - PdfFigures.PLATE_SLACK_CM))
+                .append(";left:0;top:0\" src=\"").append(art.uri()).append("\"/>");
+        coverCaption(b, ctx, c, pub, f.widthCm / PdfExportOptions.PageFormat.A4.widthCm);
+        return true;
+    }
+
+    /** Cartouche de la couverture illustree ; {@code scale} : taille du titre rapportee au A4. */
+    private static void coverCaption(StringBuilder b, Ctx ctx, CampaignJpaEntity c, CampaignPublication pub,
+                                     double scale) {
+        b.append("<div class=\"cover-caption\">");
         String kicker = coverKicker(ctx, pub);
         if (kicker != null) b.append("<div class=\"cover-kicker\">").append(esc(kicker)).append(DIV_CLOSE);
-        int titleSize = c.getName().length() > 100 ? 20 : c.getName().length() > 60 ? 26 : 32;
+        int titleSize = (int) Math.round((c.getName().length() > 100 ? 20 : c.getName().length() > 60 ? 26 : 32) * scale);
         b.append("<h1 class=\"cover-title\" style=\"font-size:").append(titleSize).append("pt\">")
                 .append(esc(c.getName())).append("</h1>");
         if (notBlank(pub.subtitle())) b.append("<div class=\"cover-subtitle\">").append(esc(pub.subtitle())).append(DIV_CLOSE);
@@ -452,7 +695,12 @@ public class PdfExportService {
         ctx.beginColumns();
         technicalTable(b, pub);
         String pitch = notBlank(pub.pitch()) ? pub.pitch() : c.getDescription();
-        introSection(b, "L'aventure en bref", pitch);
+        if (ctx.parchment && notBlank(pitch)) {
+            b.append("<h2 class=\"section-head\">L'aventure en bref</h2>");
+            lead(b, pitch, ctx.dropCapMinChars());
+        } else {
+            introSection(b, "L'aventure en bref", pitch);
+        }
         box(b, "warning", "Avertissements de contenu", pub.contentWarnings());
         if (ctx.gm) {
             introSection(b, "Contexte pour le MJ", pub.gmBackground());
@@ -494,6 +742,12 @@ public class PdfExportService {
         if (arcs.isEmpty()) return null;
         if (arcs.size() == 1 && st.chaptersByArc.get(arcs.get(0).getId()).size() <= 1) return null;
         StringBuilder s = new StringBuilder();
+        if (isImplicitArc(arcs)) {
+            for (ChapterJpaEntity ch : st.chaptersByArc.get(arcs.get(0).getId())) {
+                s.append("- ").append(ch.getName()).append('\n');
+            }
+            return s.toString();
+        }
         for (ArcJpaEntity arc : arcs) {
             List<String> chapters = new ArrayList<>();
             for (ChapterJpaEntity ch : st.chaptersByArc.get(arc.getId())) chapters.add(ch.getName());
@@ -552,15 +806,36 @@ public class PdfExportService {
             }
         }
 
+        // Arc cree d'office, que l'auteur n'a jamais vu (miroir de l'UI) : ses chapitres sont
+        // imprimes directement sous la partie, sans titre ni entree de sommaire « Arc principal ».
+        ctx.implicitArc = isImplicitArc(arcs);
+
+        // Parchemin : la planche du premier arc precede le titre de la partie (qui, sinon,
+        // resterait seul sur sa page).
+        Gallery firstArc = gallery(arcs.get(0));
+        String firstOpener = ctx.parchment ? openerId(ctx, firstArc) : null;
+        boolean plate = firstOpener != null && plate(ctx, firstOpener, firstArc.placement(firstOpener), true);
         ctx.body.append("<h1 class=\"part\" id=\"part-narrative\">Structure narrative</h1>");
         ctx.addToc(0, "Structure narrative", ANCHOR_PART_NARRATIVE);
         narrativeBookmarks(ctx, st, arcs);
 
         ctx.beginColumns();
-        for (ArcJpaEntity arc : arcs) {
-            arcSection(ctx, st, arc);
+        ctx.markPageTop();
+        for (int i = 0; i < arcs.size(); i++) {
+            arcSection(ctx, st, arcs.get(i), plate && i == 0);
         }
         ctx.endColumns();
+    }
+
+    /**
+     * Arc cree d'office : le seul arc visible, lineaire, vide de texte et encore a son nom par
+     * defaut (meme regle que {@link ImplicitArc} et que {@code implicitArc} cote front). Un arc
+     * que l'auteur a nomme lui-meme garde son titre.
+     */
+    static boolean isImplicitArc(List<ArcJpaEntity> visibleArcs) {
+        if (visibleArcs.size() != 1) return false;
+        ArcJpaEntity arc = visibleArcs.get(0);
+        return arc.getType() != ArcType.HUB && isBare(arc) && ImplicitArc.isDefaultName(arc.getName());
     }
 
     /** Aucun contenu d'ecriture dans l'arc (son nom ne compte pas : « Arc principal » est cree d'office). */
@@ -593,30 +868,320 @@ public class PdfExportService {
             for (ChapterJpaEntity ch : st.chaptersByArc.get(arc.getId())) {
                 chBms.append(bookmark(ch.getName(), "ch-" + ch.getId(), ""));
             }
-            arcBms.append(bookmark(arc.getName(), "arc-" + arc.getId(), chBms.toString()));
+            // Arc cree d'office : ses chapitres sont des signets directs de la partie.
+            if (ctx.implicitArc) arcBms.append(chBms);
+            else arcBms.append(bookmark(arc.getName(), "arc-" + arc.getId(), chBms.toString()));
         }
         ctx.bookmarks.append(bookmark("Structure narrative", ANCHOR_PART_NARRATIVE, arcBms.toString()));
     }
 
-    /** Un arc complet : en-tete + champs + tous ses chapitres. */
-    private void arcSection(Ctx ctx, Structure st, ArcJpaEntity arc) {
+    /**
+     * Un arc complet : en-tete + champs + tous ses chapitres.
+     *
+     * @param plateDone la planche pleine page de cet arc a deja ete posee (avant le titre de la partie)
+     */
+    private void arcSection(Ctx ctx, Structure st, ArcJpaEntity arc, boolean plateDone) {
         StringBuilder b = ctx.body;
-        ctx.addToc(1, arc.getName(), "arc-" + arc.getId());
-        b.append("<div class=\"arc\"><h2 class=\"arc-head\" id=\"arc-").append(arc.getId()).append("\">")
-                .append("<span class=\"eyebrow eyebrow-light\">Arc</span>")
-                .append(esc(arc.getName())).append("</h2>");
-        arcFields(ctx, arc);
-
-        for (ChapterJpaEntity ch : st.chaptersByArc.get(arc.getId())) {
-            chapterSection(ctx, st, ch);
+        if (!ctx.implicitArc) ctx.addToc(1, arc.getName(), "arc-" + arc.getId());
+        String opener = plateDone ? openerId(ctx, gallery(arc)) : arcOpener(ctx, st, arc);
+        boolean top = ctx.atPageTop();
+        int arcStart = b.length();
+        b.append("<div class=\"arc\">");
+        // Arc cree d'office : pas de titre « Arc principal », ses chapitres suivent directement.
+        if (!ctx.implicitArc) {
+            b.append("<h2 class=\"arc-head\" id=\"arc-").append(arc.getId()).append("\">")
+                    .append("<span class=\"eyebrow eyebrow-light\">Arc</span>")
+                    .append(esc(arc.getName())).append("</h2>");
         }
-        b.append(DIV_CLOSE);
+        if (top) ctx.markPageTop();
+        int fieldsStart = b.length();
+        arcFields(ctx, arc, opener);
+        balanceArcIntro(ctx, st, arc, arcStart, fieldsStart);
+
+        // Une image « fondue en bas de page » se dessine sous la fin du chapitre ou de
+        // l'arc ; son emplacement est hors du flux en colonnes, donc hors du bloc de l'arc.
+        boolean open = true;
+        boolean faded = false;
+        for (ChapterJpaEntity ch : st.chaptersByArc.get(arc.getId())) {
+            if (!open) b.append("<div class=\"arc\">");
+            open = true;
+            faded = false;
+            chapterSection(ctx, st, ch);
+            String fade = fadeBottomId(ctx, gallery(ch));
+            if (fade != null && !ctx.unfaded.contains(fade)) {
+                b.append(DIV_CLOSE);
+                open = false;
+                faded = true;
+                fadeBottom(ctx, fade);
+            }
+        }
+        String arcFade = fadeBottomId(ctx, gallery(arc));
+        // Deux images fondues ne se suivent pas sur la meme fin de page : celle de l'arc cede, et
+        // comme celle qui n'a pas la place, elle reste une image ordinaire en fin d'arc.
+        boolean arcFaded = arcFade != null && !faded && !ctx.unfaded.contains(arcFade);
+        if (arcFade != null && !arcFaded) {
+            if (!open) b.append("<div class=\"arc\">");
+            open = true;
+            figure(ctx, image(ctx, arcFade), imageEncoder.caption(arcFade));
+        }
+        if (arcFaded && open) fadeMark(ctx);
+        if (open) b.append(DIV_CLOSE);
+        if (arcFaded) fadeBottom(ctx, arcFade);
+    }
+
+    /**
+     * Image de la galerie destinee au bas de la derniere page (theme Parchemin, hors impression),
+     * ou null. Elle quitte sa place habituelle en tete : fondue si la place s'y prete, sinon
+     * image ordinaire a la fin du chapitre ou de l'arc.
+     */
+    private String fadeBottomId(Ctx ctx, Gallery gallery) {
+        if (!ctx.parchment || ctx.opt.printFriendly()) return null;
+        for (String id : gallery.ids()) {
+            if (gallery.placement(id) == ImagePlacement.FADE_BOTTOM && image(ctx, id) != null) return id;
+        }
+        return null;
+    }
+
+    /** La galerie sans l'image a fondre en bas de page (dessinee apres la pagination, pas dans le texte). */
+    private List<String> plain(Ctx ctx, Gallery gallery) {
+        return without(gallery.ids(), fadeBottomId(ctx, gallery));
+    }
+
+    /**
+     * Illustrations d'un arc, d'un chapitre ou d'une quete, avec le placement que l'auteur a
+     * choisi pour certaines ({@link ImagePlacement}). Le theme classique n'en tient pas compte.
+     */
+    private record Gallery(List<String> ids, Map<String, String> placements) {
+        ImagePlacement placement(String imageId) {
+            return ImagePlacement.of(placements, imageId);
+        }
+    }
+
+    private static Gallery gallery(List<String> ids, Map<String, String> placements) {
+        return new Gallery(ids != null ? ids : List.of(), placements != null ? placements : Map.of());
+    }
+
+    private static Gallery gallery(ArcJpaEntity arc) {
+        return gallery(arc.getIllustrationImageIds(), arc.getIllustrationPlacements());
+    }
+
+    private static Gallery gallery(ChapterJpaEntity chapter) {
+        return gallery(chapter.getIllustrationImageIds(), chapter.getIllustrationPlacements());
+    }
+
+    private static Gallery gallery(QuestJpaEntity quest) {
+        return gallery(quest.getIllustrationImageIds(), quest.getIllustrationPlacements());
+    }
+
+    /**
+     * Image d'ouverture d'une galerie (theme Parchemin) : la premiere que l'auteur a placee en
+     * ouverture (bandeau, pleine page, fondue en haut) ; a defaut, la premiere laissee en
+     * automatique. Une image « dans le texte » ou « fondue en bas de page » n'ouvre jamais.
+     */
+    private String openerId(Ctx ctx, Gallery gallery) {
+        String auto = null;
+        for (String id : gallery.ids()) {
+            switch (gallery.placement(id)) {
+                case BANNER, FULL_PAGE, FADE_TOP -> {
+                    if (image(ctx, id) != null) return id;
+                }
+                case AUTO -> {
+                    if (auto == null) auto = id;
+                }
+                default -> { /* dans le texte, ou en bas de la derniere page */ }
+            }
+        }
+        return auto;
+    }
+
+    /**
+     * Pose l'ouverture choisie, hors colonnes : planche pleine page si l'auteur l'a demandee
+     * (ou, en automatique, pour l'image en hauteur d'un arc), sinon bandeau — fondu en haut de
+     * page s'il l'a demande. Vrai si c'est une planche : la suite commence en haut d'une page.
+     */
+    private boolean open(Ctx ctx, String imageId, PdfImage img, ImagePlacement placement, boolean arc) {
+        if (plate(ctx, imageId, placement, arc)) return true;
+        banner(ctx, imageId, img, arc, placement == ImagePlacement.FADE_TOP);
+        return false;
+    }
+
+    /** Repere en fin de texte, dans le flux : sa position dira ou le texte s'arrete (colonne et hauteur). */
+    private static void fadeMark(Ctx ctx) {
+        ctx.fadeMark = "fade-mark-" + ctx.fades.size();
+        ctx.body.append("<div class=\"fade-mark\" id=\"").append(ctx.fadeMark).append("\"></div>");
+    }
+
+    /** Emplacement d'une image fondue en bas de page : marque la fin du texte, la suite commence une page. */
+    private void fadeBottom(Ctx ctx, String imageId) {
+        PdfImage img = image(ctx, imageId);
+        ctx.endColumns();
+        String anchor = "fade-bottom-" + ctx.fades.size();
+        ctx.body.append("<div class=\"fade-slot fade-bottom\" id=\"").append(anchor).append("\"></div>");
+        ctx.fades.add(new FadeSlot(anchor, ctx.fadeMark, imageId, PdfBrushFade.Edge.TOP, (double) img.h() / img.w()));
+        ctx.fadeMark = null;
+        ctx.beginColumns();
+        ctx.markPageTop();
+    }
+
+    /**
+     * Emplacement d'un bandeau d'ouverture fondu : un vide de la hauteur de l'image, en haut d'une
+     * page ; l'image y est dessinee apres la pagination, a fond perdu en haut et sur les cotes,
+     * son bord inferieur perdu dans le parchemin.
+     */
+    private void fadeTop(Ctx ctx, String imageId, PdfImage img) {
+        PdfExportOptions.PageFormat f = ctx.opt.format();
+        boolean fresh = !ctx.atPageTop();
+        ctx.endColumns();
+        double height = Math.min(f.widthCm * img.h() / img.w(), f.heightCm * BANNER_MAX_HEIGHT_RATIO);
+        // Le titre remonte un peu dans le bas du fondu, ou l'image a deja disparu.
+        double slot = height * 0.86 - f.marginTopCm;
+        String anchor = "fade-top-" + ctx.fades.size();
+        ctx.body.append("<div class=\"fade-slot fade-top").append(fresh ? " fresh" : "").append("\" id=\"")
+                .append(anchor).append("\" style=\"height:").append(PdfFigures.len(slot)).append("\"></div>");
+        ctx.fades.add(new FadeSlot(anchor, null, imageId, PdfBrushFade.Edge.BOTTOM, (double) img.h() / img.w()));
+    }
+
+    /**
+     * Theme Parchemin, deux colonnes : quand le premier chapitre de l'arc s'ouvre sur un bandeau
+     * pleine largeur, le texte de l'arc qui le precede est reparti sur deux colonnes de meme
+     * hauteur. Le moteur n'equilibre pas les colonnes : sans cela, ce texte court resterait dans
+     * la colonne de gauche, la droite vide au-dessus du bandeau.
+     */
+    private void balanceArcIntro(Ctx ctx, Structure st, ArcJpaEntity arc, int arcStart, int fieldsStart) {
+        StringBuilder b = ctx.body;
+        List<ChapterJpaEntity> chapters = st.chaptersByArc.get(arc.getId());
+        if (!ctx.parchment || !ctx.columns || b.length() == fieldsStart || chapters.isEmpty()
+                || chapterOpenerId(ctx, chapters.get(0), st) == null) {
+            return;
+        }
+        String balanced = PdfFigures.balanced(b.substring(fieldsStart), ctx.measure());
+        if (balanced == null) return;
+        String head = b.substring(arcStart + "<div class=\"arc\">".length(), fieldsStart);
+        b.setLength(arcStart);
+        ctx.endColumns();
+        b.append("<div class=\"arc arc-intro\">").append(head).append(balanced).append(DIV_CLOSE);
+        ctx.beginColumns();
+        b.append("<div class=\"arc\">");
+        // Le bandeau du chapitre commence quand meme une page : sous ce texte ET un bandeau, il ne
+        // resterait qu'un bas de page trop court pour un bloc insecable (cf. BANNER_MAX_HEIGHT_RATIO).
+    }
+
+    // ----- Ouvertures illustrees (theme Parchemin) -----
+
+    private static String first(List<String> ids) {
+        return isEmpty(ids) ? null : ids.get(0);
+    }
+
+    /** La liste sans l'image deja utilisee en ouverture ({@code used} nul : la liste telle quelle). */
+    private static List<String> without(List<String> ids, String used) {
+        if (used == null || ids == null || !ids.contains(used)) return ids;
+        List<String> rest = new ArrayList<>(ids);
+        rest.remove(used);
+        return rest;
+    }
+
+    /** Illustration preparee une seule fois par export (elle est mesuree avant d'etre placee). */
+    private PdfImage image(Ctx ctx, String imageId) {
+        if (imageId == null) return null;
+        return ctx.images.computeIfAbsent(imageId,
+                id -> imageEncoder.image(id, ctx.imageSpec(PdfImageEncoder.ILLUSTRATION_MAX)));
+    }
+
+    /**
+     * Planche pleine page (hors mode impression, pour une image en hauteur proche du format de
+     * la page) : ecrite hors colonnes, la suite reprend en haut de la page suivante. Faux, sans
+     * rien ecrire, si l'image ne s'y prete pas.
+     */
+    private boolean plate(Ctx ctx, String imageId, ImagePlacement placement, boolean arc) {
+        PdfExportOptions.PageFormat f = ctx.opt.format();
+        PdfImage img = image(ctx, imageId);
+        if (img == null || ctx.opt.printFriendly()) return false;
+        // Demandee par l'auteur : quelle que soit la forme de l'image (elle est recadree). En
+        // automatique : seulement pour un arc, et une image en hauteur proche du format de la page.
+        boolean wanted = placement == ImagePlacement.FULL_PAGE
+                || (placement == ImagePlacement.AUTO && arc && PdfFigures.plateShaped(img, f));
+        if (!wanted) return false;
+        PdfImage cropped = imageEncoder.image(imageId,
+                PdfImageEncoder.Spec.of(PdfImageEncoder.ILLUSTRATION_MAX).cropped(f.widthCm / f.heightCm));
+        if (cropped == null) return false;
+        ctx.endColumns();
+        ctx.body.append(PdfFigures.plate(cropped, f, imageEncoder.caption(imageId)));
+        return true;
+    }
+
+    /**
+     * Bandeau pleine largeur, hors colonnes. Un arc commence toujours une page ; un chapitre ou
+     * une quete seulement en deux colonnes (sur une colonne, le bandeau suit simplement le texte)
+     * — et jamais quand seul un titre precede, deja en haut de page.
+     */
+    private void banner(Ctx ctx, String imageId, PdfImage img, boolean arc, boolean fadeTop) {
+        // Jamais fondu en mode impression : une image a fond perdu coute de l'encre.
+        if (fadeTop && !ctx.opt.printFriendly()) {
+            fadeTop(ctx, imageId, img);
+            return;
+        }
+        boolean fresh = (arc || ctx.columns) && !ctx.atPageTop();
+        ctx.endColumns();
+        ctx.body.append(PdfFigures.banner(img, ctx.opt.format().contentWidthCm(),
+                ctx.textHeightCm() * BANNER_MAX_HEIGHT_RATIO, imageEncoder.caption(imageId), fresh));
+    }
+
+    /**
+     * Ouverture d'un arc (theme Parchemin) : sa premiere illustration en planche pleine page ou,
+     * a defaut, en bandeau. Rend l'identifiant de l'image utilisee (elle ne sera pas repetee
+     * dans le texte), ou null.
+     */
+    private String arcOpener(Ctx ctx, Structure st, ArcJpaEntity arc) {
+        if (!ctx.parchment) return null;
+        Gallery gallery = gallery(arc);
+        String id = openerId(ctx, gallery);
+        PdfImage img = image(ctx, id);
+        if (img == null) {
+            // Arc sans image ni texte dont le premier chapitre s'ouvre sur un bandeau : son titre
+            // l'accompagne en haut de la nouvelle page, au lieu de rester seul au bas de la precedente.
+            List<ChapterJpaEntity> chapters = st.chaptersByArc.get(arc.getId());
+            if (!ctx.atPageTop() && !hasGmText(ctx, arc) && !chapters.isEmpty()
+                    && chapterOpenerId(ctx, chapters.get(0), st) != null) {
+                ctx.endColumns();
+                ctx.body.append(PdfFigures.PAGE_BREAK);
+                ctx.beginColumns();
+                ctx.markPageTop();
+            }
+            return null;
+        }
+        boolean plate = open(ctx, id, img, gallery.placement(id), true);
+        ctx.beginColumns();
+        if (plate) ctx.markPageTop();
+        return id;
+    }
+
+    /** L'arc a-t-il du texte a lui dans cette edition (tous ses champs sont reserves au MJ) ? */
+    private static boolean hasGmText(Ctx ctx, ArcJpaEntity arc) {
+        return ctx.gm && !allBlank(arc.getDescription(), arc.getThemes(), arc.getStakes(), arc.getRewards(),
+                arc.getResolution(), arc.getGmNotes(), arc.getHiddenTruth(), arc.getHooks());
+    }
+
+    /** Image d'ouverture d'un chapitre : celle de sa galerie, sinon celle de la quete fusionnee. */
+    private String chapterOpenerId(Ctx ctx, ChapterJpaEntity ch, Structure st) {
+        String id = openerId(ctx, gallery(ch));
+        if (image(ctx, id) != null) return id;
+        QuestJpaEntity fused = st.questByContainerChapter.get(ch.getId());
+        id = fused != null ? openerId(ctx, gallery(fused)) : null;
+        return image(ctx, id) != null ? id : null;
+    }
+
+    /** Placement choisi pour l'image d'ouverture d'un chapitre (galerie du chapitre, sinon de sa quete). */
+    private static ImagePlacement chapterOpenerPlacement(ChapterJpaEntity ch, Structure st, String imageId) {
+        Gallery own = gallery(ch);
+        if (own.ids().contains(imageId)) return own.placement(imageId);
+        QuestJpaEntity fused = st.questByContainerChapter.get(ch.getId());
+        return fused != null ? gallery(fused).placement(imageId) : ImagePlacement.AUTO;
     }
 
     /** Champs d'un arc ; tout est reserve au MJ (synopsis, enjeux, resolution...) sauf les illustrations. */
-    private void arcFields(Ctx ctx, ArcJpaEntity arc) {
-        illustrations(ctx, arc.getIllustrationImageIds());
-        ctx.gmBlock(LABEL_DESCRIPTION, arc.getDescription());
+    private void arcFields(Ctx ctx, ArcJpaEntity arc, String openerId) {
+        illustrations(ctx, without(plain(ctx, gallery(arc)), openerId));
+        ctx.opening(arc.getDescription());
         ctx.gmBox(CSS_SECRET, "Histoire cachée", arc.getHiddenTruth());
         ctx.gmBlock("Accroches", arc.getHooks());
         ctx.gmBlock(LABEL_THEMES, arc.getThemes());
@@ -630,16 +1195,36 @@ public class PdfExportService {
     private void chapterSection(Ctx ctx, Structure st, ChapterJpaEntity ch) {
         StringBuilder b = ctx.body;
         QuestJpaEntity fused = st.questByContainerChapter.get(ch.getId());
-        ctx.addToc(2, ch.getName(), "ch-" + ch.getId());
+        // Sous un arc cree d'office, le chapitre remonte d'un niveau dans le sommaire.
+        ctx.addToc(ctx.implicitArc ? 1 : 2, ch.getName(), "ch-" + ch.getId());
+        // Parchemin : un chapitre illustre s'ouvre sur un bandeau pleine largeur (ou, si l'auteur
+        // l'a choisi, sur une planche ou un bandeau fondu). L'ouverture sort du flux en colonnes,
+        // donc de l'arc, qui reprend aussitot apres.
+        String opener = ctx.parchment ? chapterOpenerId(ctx, ch, st) : null;
+        if (opener != null) {
+            boolean top = ctx.atPageTop();
+            b.append(DIV_CLOSE);
+            if (top) ctx.markPageTop();
+            boolean plate = open(ctx, opener, image(ctx, opener), chapterOpenerPlacement(ch, st, opener), false);
+            ctx.beginColumns();
+            b.append("<div class=\"arc\">");
+            if (plate) ctx.markPageTop();
+        }
         b.append("<div class=\"chapter\"><div class=\"chapter-head\" id=\"ch-").append(ch.getId()).append("\">")
                 .append("<span class=\"eyebrow\">").append(fused != null ? "Quête" : "Chapitre").append(SPAN_CLOSE)
                 .append(esc(ch.getName())).append(DIV_CLOSE);
-        chapterFields(ctx, ch, fused, st);
+        chapterFields(ctx, ch, fused, st, opener);
 
         for (SceneJpaEntity sc : st.scenesByChapter.get(ch.getId())) {
-            scene(ctx, sc, st);
+            scene(ctx, sc, st, SCENE_IN_CHAPTER);
             ctx.scenes++;
         }
+        // L'image destinee au bas de la derniere page — un repere a la fin du texte (il dit
+        // dans quelle colonne et a quelle hauteur le texte s'arrete), ou l'image ordinaire quand la
+        // premiere passe a montre que la place manque.
+        String fade = fadeBottomId(ctx, gallery(ch));
+        if (fade != null && ctx.unfaded.contains(fade)) figure(ctx, image(ctx, fade), imageEncoder.caption(fade));
+        else if (fade != null) fadeMark(ctx);
         b.append(DIV_CLOSE);
     }
 
@@ -648,17 +1233,17 @@ public class PdfExportService {
      * champs sont integres au meme bloc — conditions de deblocage comprises — en dedupliquant
      * les textes identiques (les quetes converties du legacy dupliquent le chapitre).
      */
-    private void chapterFields(Ctx ctx, ChapterJpaEntity ch, QuestJpaEntity fused, Structure st) {
-        illustrations(ctx, ch.getIllustrationImageIds());
+    private void chapterFields(Ctx ctx, ChapterJpaEntity ch, QuestJpaEntity fused, Structure st, String openerId) {
+        illustrations(ctx, without(plain(ctx, gallery(ch)), openerId));
         if (fused == null) {
-            ctx.gmBlock(LABEL_DESCRIPTION, ch.getDescription());
+            ctx.opening(ch.getDescription());
             block(ctx.body, LABEL_OBJECTIFS_JOUEURS, ch.getPlayerObjectives());
             ctx.gmBlock(LABEL_ENJEUX_NARRATIFS, ch.getNarrativeStakes());
             ctx.gmBox(CSS_SECRET, LABEL_NOTES_MJ, ch.getGmNotes());
             return;
         }
-        illustrations(ctx, fused.getIllustrationImageIds());
-        ctx.gmBlock(LABEL_DESCRIPTION, mergeField(ch.getDescription(), fused.getDescription()));
+        illustrations(ctx, without(fused.getIllustrationImageIds(), openerId));
+        ctx.opening(mergeField(ch.getDescription(), fused.getDescription()));
         ctx.gmBlock(LABEL_CONDITIONS, renderPrerequisites(fused.getPrerequisites(), st.questNames));
         if (ctx.gm) blockHtml(ctx.body, LABEL_NOEUDS, questNodeItems(fused, st));
         block(ctx.body, LABEL_OBJECTIFS_JOUEURS, mergeField(ch.getPlayerObjectives(), fused.getPlayerObjectives()));
@@ -685,14 +1270,14 @@ public class PdfExportService {
         ctx.addToc(0, "Scènes", ANCHOR_PART_NARRATIVE);
 
         ctx.beginColumns();
-        arcFields(ctx, arc);
-        chapterFields(ctx, ch, st.questByContainerChapter.get(ch.getId()), st);
+        arcFields(ctx, arc, null);
+        chapterFields(ctx, ch, st.questByContainerChapter.get(ch.getId()), st, null);
 
         StringBuilder scBms = new StringBuilder();
         for (SceneJpaEntity sc : st.scenesByChapter.get(ch.getId())) {
             ctx.addToc(1, sc.getName(), "scene-" + sc.getId());
             scBms.append(bookmark(sc.getName(), "scene-" + sc.getId(), ""));
-            scene(ctx, sc, st);
+            scene(ctx, sc, st, List.of());
             ctx.scenes++;
         }
         ctx.bookmarks.append(bookmark("Scènes", ANCHOR_PART_NARRATIVE, scBms.toString()));
@@ -704,15 +1289,40 @@ public class PdfExportService {
      * lire, les illustrations et les cartes restent — resume, secrets, consequences, sorties
      * et combats sont reserves au MJ.
      */
-    private void scene(Ctx ctx, SceneJpaEntity sc, Structure st) {
+    private void scene(Ctx ctx, SceneJpaEntity sc, Structure st, List<String> wrappers) {
         StringBuilder b = ctx.body;
-        b.append("<div class=\"scene\" id=\"scene-").append(sc.getId()).append("\"><div class=\"scene-head\">")
+        Gallery gallery = gallery(sc);
+        // Parchemin : une image que l'auteur a placee en ouverture de la scene (bandeau, pleine page,
+        // fondue en haut) sort du flux en colonnes, donc des blocs qui entourent la scene.
+        String opener = ctx.parchment ? explicitOpenerId(ctx, gallery) : null;
+        if (opener != null) {
+            boolean top = ctx.atPageTop();
+            closeWrappers(ctx, wrappers);
+            if (top) ctx.markPageTop();
+            boolean plate = open(ctx, opener, image(ctx, opener), gallery.placement(opener), false);
+            ctx.beginColumns();
+            openWrappers(ctx, wrappers);
+            if (plate) ctx.markPageTop();
+        }
+        // La premiere illustration laissee en automatique, si le texte suffit a l'habiller, flotte en tete de scene.
+        String leadId = ctx.parchment ? firstAutomatic(gallery) : null;
+        PdfFigures.Lead lead = sceneLead(ctx, sc, leadId);
+        b.append("<div class=\"scene\">");
+        lead.open();
+        // L'ancre est sur le titre, pas sur le bloc : quand le bloc commence au bas d'une colonne et
+        // que son titre passe a la page suivante, c'est la page du titre qu'un renvoi doit annoncer.
+        b.append("<div class=\"scene-head\" id=\"scene-").append(sc.getId()).append("\">")
                 .append("<span class=\"eyebrow\">Scène</span>")
                 .append(esc(sc.getName())).append(DIV_CLOSE);
         sceneMeta(b, sc);
+        lead.figure();
         ctx.gmBlock("Résumé", sc.getDescription());
+        if (ctx.gm) lead.after(sc.getDescription());
         ctx.gmBlock("Utilité", sc.getPurpose());
+        if (ctx.gm) lead.after(sc.getPurpose());
         block(b, "Ambiance", sc.getAtmosphere(), "ambiance");
+        lead.after(sc.getAtmosphere());
+        lead.close();
         box(b, "readaloud", "À lire aux joueurs", sc.getPlayerNarration());
         ctx.gmBox(CSS_SECRET, "Notes secrètes MJ", sc.getGmSecretNotes());
         ctx.gmBlock("Choix et conséquences", sc.getChoicesConsequences());
@@ -720,14 +1330,75 @@ public class PdfExportService {
         // Combat : difficulte + ennemis de la rencontre (fiches du bestiaire en renvoi
         // « p. N » + texte libre) dans le meme encadre rouge.
         combatBox(ctx, "Combat", sc.getCombatDifficulty(), sc.getEnemyIds(), sc.getEnemies(), sc.getTactics(), st);
-        illustrations(ctx, sc.getIllustrationImageIds());
+        illustrations(ctx, without(without(plain(ctx, gallery), opener), lead.used() ? leadId : null));
         if (ctx.maps != null) {
             mapLinks(ctx, sc);
         } else {
             sceneBattlemaps(ctx, sc);
         }
         rooms(ctx, sc, st);
+        // Image destinee au bas de la page ou la scene se termine : repere de fin de texte, ou image
+        // ordinaire quand la premiere passe a montre que la place manque.
+        String fade = fadeBottomId(ctx, gallery);
+        boolean faded = fade != null && !ctx.unfaded.contains(fade);
+        if (fade != null && !faded) figure(ctx, image(ctx, fade), imageEncoder.caption(fade));
+        else if (faded) fadeMark(ctx);
         b.append(DIV_CLOSE);
+        if (faded) {
+            // L'emplacement est hors colonnes ; la suite du chapitre reprend sur une nouvelle page.
+            closeWrappers(ctx, wrappers);
+            fadeBottom(ctx, fade);
+            openWrappers(ctx, wrappers);
+            ctx.markPageTop();
+        }
+    }
+
+    /** Blocs qui entourent une scene dans la narration (arc et chapitre), une quete libre, ou aucun (mode plat). */
+    private static final List<String> SCENE_IN_CHAPTER = List.of("arc", "chapter");
+    private static final List<String> SCENE_IN_QUEST = List.of("chapter");
+
+    private static void closeWrappers(Ctx ctx, List<String> wrappers) {
+        for (int i = 0; i < wrappers.size(); i++) ctx.body.append(DIV_CLOSE);
+    }
+
+    private static void openWrappers(Ctx ctx, List<String> wrappers) {
+        for (String cssClass : wrappers) ctx.body.append("<div class=\"").append(cssClass).append("\">");
+    }
+
+    /** Premiere image que l'auteur a explicitement placee en ouverture (bandeau, pleine page, fondue en haut), ou null. */
+    private String explicitOpenerId(Ctx ctx, Gallery gallery) {
+        for (String id : gallery.ids()) {
+            switch (gallery.placement(id)) {
+                case BANNER, FULL_PAGE, FADE_TOP -> {
+                    if (image(ctx, id) != null) return id;
+                }
+                default -> { /* automatique, dans le texte ou en bas de page : pas une ouverture */ }
+            }
+        }
+        return null;
+    }
+
+    private static String firstAutomatic(Gallery gallery) {
+        for (String id : gallery.ids()) {
+            if (gallery.placement(id) == ImagePlacement.AUTO) return id;
+        }
+        return null;
+    }
+
+    private static Gallery gallery(SceneJpaEntity scene) {
+        return gallery(scene.getIllustrationImageIds(), scene.getIllustrationPlacements());
+    }
+
+    /** Image habillee en tete de scene (theme Parchemin), ou {@link PdfFigures.Lead#NONE}. */
+    private PdfFigures.Lead sceneLead(Ctx ctx, SceneJpaEntity sc, String id) {
+        if (!ctx.parchment || id == null) return PdfFigures.Lead.NONE;
+        List<String> texts = new ArrayList<>();
+        if (ctx.gm) {
+            texts.add(sc.getDescription());
+            texts.add(sc.getPurpose());
+        }
+        texts.add(sc.getAtmosphere());
+        return PdfFigures.lead(ctx.body, image(ctx, id), imageEncoder.caption(id), ctx.measure(), texts);
     }
 
     /**
@@ -900,9 +1571,13 @@ public class PdfExportService {
         ctx.bookmarks.append(bookmark("Quêtes", "part-quests", qBms.toString()));
 
         ctx.beginColumns();
+        ctx.markPageTop();
         for (QuestJpaEntity q : quests) {
             ctx.addToc(1, q.getName(), "quest-" + q.getId());
             standaloneQuest(ctx, q, st);
+            // Image « fondue en bas de page » : son emplacement suit la quete, hors colonnes.
+            String fade = fadeBottomId(ctx, gallery(q));
+            if (fade != null && !ctx.unfaded.contains(fade)) fadeBottom(ctx, fade);
         }
         ctx.endColumns();
     }
@@ -910,10 +1585,22 @@ public class PdfExportService {
     /** Une quete libre/transversale : ses champs + les scenes de ses conteneurs (arc SYSTEM masque). */
     private void standaloneQuest(Ctx ctx, QuestJpaEntity q, Structure st) {
         StringBuilder b = ctx.body;
+        // Parchemin : une quete illustree s'ouvre, comme un chapitre, sur un bandeau pleine largeur
+        // (ou sur la planche ou le bandeau fondu que l'auteur a choisi).
+        Gallery gallery = gallery(q);
+        String opener = ctx.parchment ? openerId(ctx, gallery) : null;
+        PdfImage openerImage = image(ctx, opener);
+        if (openerImage != null) {
+            boolean plate = open(ctx, opener, openerImage, gallery.placement(opener), false);
+            ctx.beginColumns();
+            if (plate) ctx.markPageTop();
+        } else {
+            opener = null;
+        }
         b.append("<div class=\"chapter\"><div class=\"chapter-head\" id=\"quest-").append(q.getId())
                 .append("\"><span class=\"eyebrow\">Quête</span>").append(esc(q.getName())).append(DIV_CLOSE);
-        illustrations(ctx, q.getIllustrationImageIds());
-        ctx.gmBlock(LABEL_DESCRIPTION, q.getDescription());
+        illustrations(ctx, without(plain(ctx, gallery), opener));
+        ctx.opening(q.getDescription());
         ctx.gmBlock(LABEL_CONDITIONS, renderPrerequisites(q.getPrerequisites(), st.questNames));
         if (ctx.gm) blockHtml(ctx.body, LABEL_NOEUDS, questNodeItems(q, st));
         block(b, LABEL_OBJECTIFS_JOUEURS, q.getPlayerObjectives());
@@ -922,6 +1609,11 @@ public class PdfExportService {
         // Scenes de ses conteneurs (arc SYSTEM, masque de la narration) : c'est ICI
         // que vit le contenu jouable d'une quete libre.
         questContainerScenes(ctx, q, st);
+        // Image destinee au bas de la derniere page : repere de fin de texte, ou image ordinaire
+        // quand la premiere passe a montre que la place manque.
+        String fade = fadeBottomId(ctx, gallery);
+        if (fade != null && ctx.unfaded.contains(fade)) figure(ctx, image(ctx, fade), imageEncoder.caption(fade));
+        else if (fade != null) fadeMark(ctx);
         b.append(DIV_CLOSE);
     }
 
@@ -930,7 +1622,7 @@ public class PdfExportService {
         Set<String> containers = st.containerChapterIds(q);
         for (QuestNodeRef n : q.getNodes()) {
             for (SceneJpaEntity sc : containerScenes(n, containers, st)) {
-                scene(ctx, sc, st);
+                scene(ctx, sc, st, SCENE_IN_QUEST);
                 ctx.scenes++;
             }
         }
@@ -1083,10 +1775,18 @@ public class PdfExportService {
         StringBuilder b = ctx.body;
         // Mise en page en TABLE (portrait | contenu) : openhtmltopdf gere mal le float
         // + overflow (le texte se superposait au portrait).
-        b.append("<div class=\"card\" id=\"").append(enemy ? "enemy-" : "npc-").append(r.id())
+        b.append("<div class=\"card").append(ctx.parchment && enemy ? " statblock" : "")
+                .append("\" id=\"").append(enemy ? "enemy-" : "npc-").append(r.id())
                 .append("\"><table class=\"persona\"><tr>");
-        PdfImage portrait = imageEncoder.image(r.portraitId(), PdfImageEncoder.PORTRAIT_MAX);
-        if (portrait != null) {
+        PdfImage portrait = ctx.parchment
+                ? imageEncoder.image(r.portraitId(), ctx.imageSpec(PdfImageEncoder.PORTRAIT_MAX))
+                : imageEncoder.image(r.portraitId(), PdfImageEncoder.PORTRAIT_MAX);
+        if (portrait != null && ctx.parchment) {
+            // Portrait dans un cadre dessine (filets et coins), jamais une image de cadre.
+            b.append("<td class=\"persona-portrait\">").append(PdfFigures.figure(portrait,
+                    PdfFigures.fit(portrait, PORTRAIT_FRAMED_WIDTH_CM, PORTRAIT_MAX_HEIGHT_CM + 0.4), null, "center"))
+                    .append("</td>");
+        } else if (portrait != null) {
             double widthCm = Math.min(3.0, PORTRAIT_MAX_HEIGHT_CM * portrait.w() / portrait.h());
             b.append("<td class=\"persona-portrait\"><img style=\"width:").append(cm(widthCm))
                     .append("\" src=\"").append(portrait.uri()).append("\"/></td>");
@@ -1103,7 +1803,10 @@ public class PdfExportService {
             ctx.gmBlock("Ce qu'il sait", r.story().knowledge());
         }
 
+        // Largeur utile de la fiche : marges de la carte, colonne du portrait.
+        ctx.cardWidthCm = ctx.contentWidthCm() - 0.8 - (portrait != null ? PORTRAIT_FRAMED_WIDTH_CM + 0.5 : 0);
         renderFields(ctx, template, r.values(), r.keyValueValues(), r.imageValues(), null);
+        ctx.cardWidthCm = 0;
 
         if (enemy && r.foundryStats() != null) {
             Map<String, String> clean = cleanStats(r.foundryStats());
@@ -1292,7 +1995,9 @@ public class PdfExportService {
                         .append(esc(p.getTitle())).append(DIV_CLOSE);
                 List<TemplateField> tpl = p.getTemplateId() != null
                         ? fieldsOf(templates.get(p.getTemplateId())) : null;
+                ctx.cardWidthCm = ctx.contentWidthCm() - 0.8;
                 renderFields(ctx, tpl, p.getValues(), p.getKeyValueValues(), p.getImageValues(), p.getTableValues());
+                ctx.cardWidthCm = 0;
                 b.append("</div></div>");
             }
         }
@@ -1352,10 +2057,67 @@ public class PdfExportService {
             }
             return;
         }
-        for (TemplateField f : template) {
+        for (int i = 0; i < template.size(); i++) {
+            TemplateField f = template.get(i);
             if (f == null || f.getName() == null || f.getType() == null) continue;
+            if (ctx.parchment && f.getType() == FieldType.IMAGE) {
+                // Une image seule est habillee par le champ de texte qui la suit, s'il est assez long.
+                TemplateField next = i + 1 < template.size() ? template.get(i + 1) : null;
+                boolean text = next != null && next.getName() != null && next.getType() == FieldType.TEXT;
+                String nextValue = text && values != null ? values.get(next.getName()) : null;
+                List<String> ids = imageValues != null ? imageValues.get(f.getName()) : null;
+                if (fieldFigures(ctx, f.getName(), ids, text ? next.getName() : null, nextValue)) i++;
+                continue;
+            }
             renderField(ctx, f, values, keyValueValues, imageValues, tableValues);
         }
+    }
+
+    /**
+     * Champ IMAGE d'une fiche ou d'une page de lore (theme Parchemin). Le nom du champ sert de
+     * legende (« Blason », « Carte de la region »), faute de legende propre a l'image. Une image
+     * seule est habillee par le texte du champ suivant quand il suffit a la couvrir ; plusieurs
+     * images forment une rangee.
+     *
+     * @return vrai si le champ de texte suivant a ete rendu ici, avec l'image
+     */
+    private boolean fieldFigures(Ctx ctx, String name, List<String> ids, String nextLabel, String nextText) {
+        List<PdfImage> images = new ArrayList<>();
+        String lastId = null;
+        if (ids != null) {
+            for (String id : ids) {
+                PdfImage img = image(ctx, id);
+                if (img == null) continue;
+                images.add(img);
+                lastId = id;
+            }
+        }
+        if (images.isEmpty()) return false;
+        StringBuilder b = ctx.body;
+        PdfExportOptions.PageFormat f = ctx.opt.format();
+        double width = ctx.cardWidthCm > 0 ? ctx.cardWidthCm : ctx.contentWidthCm();
+        double maxHeight = ILLUSTRATION_MAX_HEIGHT_CM * f.widthCm / PdfExportOptions.PageFormat.A4.widthCm;
+        if (images.size() > 1) {
+            b.append(PdfFigures.gallery(images, width, maxHeight * 0.45, name));
+            return false;
+        }
+        PdfImage img = images.get(0);
+        String own = imageEncoder.caption(lastId);
+        String caption = notBlank(own) ? own : name;
+        PdfFigures.Measure measure = new PdfFigures.Measure(width, ctx.textHeightCm(), ctx.bodyPt(), false);
+        PdfFigures.Lead lead = PdfFigures.lead(b, img, caption, measure,
+                nextText == null ? List.of() : List.of(nextText));
+        if (lead.used()) {
+            lead.open();
+            lead.figure();
+            block(b, nextLabel, nextText);
+            lead.close();
+            return true;
+        }
+        b.append("<div class=\"illus\">")
+                .append(PdfFigures.figure(img, PdfFigures.fit(img, width * 0.7, maxHeight * 0.7), caption, "center"))
+                .append(DIV_CLOSE);
+        return false;
     }
 
     private void renderField(Ctx ctx, TemplateField f, Map<String, String> values,
@@ -1449,9 +2211,24 @@ public class PdfExportService {
     private void illustrations(Ctx ctx, List<String> imageIds) {
         if (imageIds == null) return;
         for (String id : imageIds) {
+            if (ctx.parchment) {
+                figure(ctx, image(ctx, id), imageEncoder.caption(id));
+                continue;
+            }
             PdfImage img = imageEncoder.image(id, PdfImageEncoder.ILLUSTRATION_MAX);
             if (img != null) illustration(ctx, img, null);
         }
+    }
+
+    /** Theme Parchemin : image encadree, centree sur la colonne, hauteur bornee, legende sobre. */
+    private static void figure(Ctx ctx, PdfImage img, String caption) {
+        if (img == null) return;
+        double maxHeight = ILLUSTRATION_MAX_HEIGHT_CM * ctx.opt.format().widthCm / PdfExportOptions.PageFormat.A4.widthCm;
+        // En colonnes, l'image est insecable : elle doit tenir sous un bandeau (legende comprise).
+        if (ctx.columns) maxHeight = Math.min(maxHeight, ctx.textHeightCm() * UNBREAKABLE_MAX_HEIGHT_RATIO - 0.5);
+        // Reserve le retrait des pieces imbriquees.
+        double width = PdfFigures.fit(img, ctx.contentWidthCm() - 0.4, maxHeight);
+        ctx.body.append("<div class=\"illus\">").append(PdfFigures.figure(img, width, caption, "center")).append(DIV_CLOSE);
     }
 
     /**
@@ -1459,6 +2236,10 @@ public class PdfExportService {
      * la hauteur affichee reste bornee : une image tres verticale ne mange plus la page.
      */
     private void illustration(Ctx ctx, PdfImage img, String caption) {
+        if (ctx.parchment) {
+            figure(ctx, img, caption);
+            return;
+        }
         StringBuilder b = ctx.body;
         // Hauteur bornee proportionnellement au format (A5 : environ 7,8 cm).
         double maxHeight = ILLUSTRATION_MAX_HEIGHT_CM * ctx.opt.format().widthCm / PdfExportOptions.PageFormat.A4.widthCm;
@@ -1504,15 +2285,38 @@ public class PdfExportService {
         String margins = cm(f.marginTopCm) + " " + cm(f.marginSideCm) + " " + cm(f.marginBottomCm);
         // Echappement CSS (chaine entre quotes) PUIS XML : le CSS vit dans <style>,
         // du PCDATA — un '&' ou '<' brut casserait le parse du document entier.
-        String css = CSS.replace("__HEADER__", esc(header.replace("\\", "\\\\").replace("'", "\\'")))
+        String headerCss = esc(header.replace("\\", "\\\\").replace("'", "\\'"));
+        if (opt.parchment()) return parchmentCss(headerCss, margins, opt);
+        String css = CSS.replace("__HEADER__", headerCss)
                 .replace("__PAGE_SIZE__", f.cssSize)
                 .replace("__PAGE_MARGIN__", margins)
                 .replace("__BODY_PT__", String.format(Locale.ROOT, "%.1fpt", f.bodyPt));
         if (f == PdfExportOptions.PageFormat.A5) css += A5_CSS;
         if (f == PdfExportOptions.PageFormat.A4) {
-            css += EDITORIAL_CSS.replace("__HEADER__", esc(header.replace("\\", "\\\\").replace("'", "\\'")));
+            css += EDITORIAL_CSS.replace("__HEADER__", headerCss);
         }
         return opt.printFriendly() ? css + PRINT_CSS : css;
+    }
+
+    /**
+     * CSS du theme Parchemin : la feuille de base (structure, sauts de page) dont les polices
+     * sont remplacees, puis l'habillage, les ajustements A5 et, en mode impression, le retrait
+     * des aplats. Les feuilles du theme classique (edition A4, impression) ne sont pas reprises.
+     */
+    private static String parchmentCss(String headerCss, String margins, PdfExportOptions opt) {
+        PdfExportOptions.PageFormat f = opt.format();
+        String text = "'" + FONT_PARCHMENT_TEXT + "', '" + FONT_SERIF + "', '" + FONT_SANS + "', serif";
+        String css = (CSS + PARCHMENT_CSS).replace("__HEADER__", headerCss)
+                .replace("__PAGE_SIZE__", f.cssSize)
+                .replace("__PAGE_MARGIN__", margins)
+                .replace("__BODY_PT__", String.format(Locale.ROOT, "%.1fpt", f.bodyPt * PARCHMENT_BODY_SCALE))
+                .replace("'" + FONT_SERIF + "', serif", text)
+                .replace("'" + FONT_SANS + "', sans-serif", text)
+                .replace("__TITLE_FONT__", "'" + FONT_PARCHMENT_TITLE + "', '" + FONT_SERIF + "', serif")
+                .replace("__PAGE_W__", PdfFigures.len(f.widthCm))
+                .replace("__PLATE_H__", PdfFigures.len(f.heightCm - PdfFigures.PLATE_SLACK_CM));
+        if (f == PdfExportOptions.PageFormat.A5) css += PARCHMENT_A5_CSS;
+        return opt.printFriendly() ? css + PARCHMENT_PRINT_CSS : css;
     }
 
     // CSS print (CSS 2.1 + paged media supporte par openhtmltopdf : pas de flexbox/grid).
@@ -1528,6 +2332,10 @@ public class PdfExportService {
     /** Surcharges A5 : couverture et titres resserres pour une page etroite. */
     private static final String A5_CSS = loadCss("/pdf/export-a5.css");
     private static final String EDITORIAL_CSS = loadCss("/pdf/export-editorial.css");
+    /** Theme Parchemin : habillage, ajustements A5 et variante impression (sans aplats). */
+    private static final String PARCHMENT_CSS = loadCss("/pdf/export-parchment.css");
+    private static final String PARCHMENT_A5_CSS = loadCss("/pdf/export-parchment-a5.css");
+    private static final String PARCHMENT_PRINT_CSS = loadCss("/pdf/export-parchment-print.css");
 
     private static String loadCss(String resource) {
         try (InputStream in = PdfExportService.class.getResourceAsStream(resource)) {

@@ -1,8 +1,12 @@
 import { Injectable } from '@angular/core';
 import { HttpClient, HttpParams } from '@angular/common/http';
+import { SpellCatalog, SpellProposalRequest, SpellProposalResponse } from './spell.model';
 import { Observable, Subscriber } from 'rxjs';
 import { TranslateService } from '@ngx-translate/core';
-import { GameSystem, GameSystemCreate, RulesImportResponse, RulesImportStreamEvent } from './game-system.model';
+import {
+  GameSystem, GameSystemCreate, RulesImportResponse, RulesImportStreamEvent,
+  SheetFieldProposal, SheetProposalRequest
+} from './game-system.model';
 import { LanguageService } from './language.service';
 import { parseSseStream, sseFetch } from '../shared/sse.util';
 
@@ -46,6 +50,36 @@ export class GameSystemService {
    */
   importFoundryStructure(id: string, structure: unknown): Observable<GameSystem> {
     return this.http.post<GameSystem>(`${this.apiUrl}/${id}/import-foundry-structure`, structure);
+  }
+
+  /** Catalogue de sorts du système : modèle de sort et sorts, dans l'ordre. */
+  getSpells(id: string): Observable<SpellCatalog> {
+    return this.http.get<SpellCatalog>(`${this.apiUrl}/${id}/spells`);
+  }
+
+  /**
+   * Remplace le catalogue de sorts en bloc. Un sort envoyé avec son `id` est mis à jour,
+   * un sort sans `id` est créé, un sort absent de l'envoi est supprimé.
+   */
+  saveSpells(id: string, catalog: SpellCatalog): Observable<SpellCatalog> {
+    return this.http.put<SpellCatalog>(`${this.apiUrl}/${id}/spells`, catalog);
+  }
+
+  /**
+   * Relève les sorts décrits dans UN morceau de règles. Rien n'est persisté : l'appelant
+   * ajoute au catalogue les sorts choisis. Un appel peut durer une à deux minutes.
+   */
+  proposeSpells(request: SpellProposalRequest): Observable<SpellProposalResponse> {
+    return this.http.post<SpellProposalResponse>(`${this.apiUrl}/spell-proposal`, request);
+  }
+
+  /**
+   * Propose les champs d'une fiche (PJ, PNJ, ennemi) à partir des règles affichées.
+   * Rien n'est persisté : l'appelant ajoute les champs choisis à son modèle. Un appel
+   * peut durer une à deux minutes (lecture des règles par l'IA).
+   */
+  proposeSheet(request: SheetProposalRequest): Observable<{ fields: SheetFieldProposal[] }> {
+    return this.http.post<{ fields: SheetFieldProposal[] }>(`${this.apiUrl}/sheet-proposal`, request);
   }
 
   /**

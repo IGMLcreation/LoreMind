@@ -11,9 +11,14 @@ import java.util.List;
  * question par question. Générique : chaque méthode (Donjon en 5 salles, puis M5) construit
  * ce même squelette côté front ; le Core se contente de le persister d'un bloc.
  *
- * <p>Placement : soit {@code arcId} (arc LINÉAIRE existant de la campagne, le chapitre
- * est ajouté à la suite), soit {@code newArcName} (nouvel arc linéaire créé à la suite).
- * Exactement l'un des deux.</p>
+ * <p>Placement en chapitre : soit {@code arcId} (arc LINÉAIRE existant de la campagne, le
+ * chapitre est ajouté à la suite), soit {@code newArcName} (nouvel arc linéaire créé à la
+ * suite). Exactement l'un des deux.</p>
+ *
+ * <p>Placement en quête ({@code asQuest}) : l'aventure devient une quête, rangée dans l'arc
+ * de quêtes {@code arcId} (arc HUB), ou libre si {@code arcId} est absent. Le texte du
+ * chapitre va sur la quête ; ses scènes vont dans le chapitre-conteneur de la quête, qui
+ * garde la méthode.</p>
  *
  * @param arcId            arc existant où ajouter le chapitre, ou {@code null}
  * @param newArcName       nom du nouvel arc à créer, ou {@code null}
@@ -24,6 +29,10 @@ import java.util.List;
  * @param links            liens explicites entre scènes (indices dans {@code scenes}), ou {@code null} :
  *                         une enquête en nœuds relie ses pistes en réseau, pas en chaîne
  * @param clock            horloge à créer dans chaque partie de la campagne (plan du méchant), ou {@code null}
+ * @param method           identifiant de la méthode suivie (« five-room »…), gardé sur le chapitre, ou {@code null}
+ * @param asQuest          {@code true} : créer une quête plutôt qu'un chapitre
+ * @param intoChapterId    chapitre VIDE de {@code arcId} à remplir au lieu d'en créer un (campagne « à plat » :
+ *                         son chapitre créé d'office) ; ignoré s'il a déjà des scènes ou n'est pas dans l'arc
  */
 public record GuidedSkeleton(
         String arcId,
@@ -33,13 +42,29 @@ public record GuidedSkeleton(
         boolean linkSequentially,
         String linkLabel,
         List<LinkSpec> links,
-        ClockSpec clock
+        ClockSpec clock,
+        String method,
+        Boolean asQuest,
+        String intoChapterId
 ) {
+
+    /** Squelette rangé dans un nouveau chapitre (ni quête, ni chapitre vide à remplir). */
+    public GuidedSkeleton(String arcId, String newArcName, ChapterSpec chapter, List<SceneSpec> scenes,
+                          boolean linkSequentially, String linkLabel, List<LinkSpec> links, ClockSpec clock,
+                          String method) {
+        this(arcId, newArcName, chapter, scenes, linkSequentially, linkLabel, links, clock, method, null, null);
+    }
+
+    /** Squelette sans méthode nommée (appels antérieurs à la mémorisation de la méthode). */
+    public GuidedSkeleton(String arcId, String newArcName, ChapterSpec chapter, List<SceneSpec> scenes,
+                          boolean linkSequentially, String linkLabel, List<LinkSpec> links, ClockSpec clock) {
+        this(arcId, newArcName, chapter, scenes, linkSequentially, linkLabel, links, clock, null, null, null);
+    }
 
     /** Squelette sans liens explicites ni horloge (Donjon en 5 salles). */
     public GuidedSkeleton(String arcId, String newArcName, ChapterSpec chapter, List<SceneSpec> scenes,
                           boolean linkSequentially, String linkLabel) {
-        this(arcId, newArcName, chapter, scenes, linkSequentially, linkLabel, null, null);
+        this(arcId, newArcName, chapter, scenes, linkSequentially, linkLabel, null, null, null, null, null);
     }
 
     /** @param gmNotes notes réservées au MJ (vérité cachée d'une enquête, plan complet du méchant) */
@@ -71,19 +96,30 @@ public record GuidedSkeleton(
     public record ClockSpec(String name, String description, int segments) {
     }
 
+    /** @param role rôle de la scène dans la méthode (« room3 », « conclusion »…), ou {@code null} */
     public record SceneSpec(
             String name, String description, SceneType type, String location,
-            String choicesConsequences, String gmSecretNotes, String enemies) {
+            String choicesConsequences, String gmSecretNotes, String enemies, String role) {
+        public SceneSpec(String name, String description, SceneType type, String location,
+                         String choicesConsequences, String gmSecretNotes, String enemies) {
+            this(name, description, type, location, choicesConsequences, gmSecretNotes, enemies, null);
+        }
     }
 
     /**
      * Ce qui a été créé, pour que le front ouvre directement le chapitre.
      *
-     * @param clocks nombre d'horloges créées (une par partie de la campagne)
+     * @param clocks  nombre d'horloges créées (une par partie de la campagne)
+     * @param questId quête créée (placement en quête), ou {@code null} ; {@code arcId} et
+     *                {@code chapterId} désignent alors son chapitre-conteneur
      */
-    public record Result(String arcId, String chapterId, List<String> sceneIds, int clocks) {
+    public record Result(String arcId, String chapterId, List<String> sceneIds, int clocks, String questId) {
+        public Result(String arcId, String chapterId, List<String> sceneIds, int clocks) {
+            this(arcId, chapterId, sceneIds, clocks, null);
+        }
+
         public Result(String arcId, String chapterId, List<String> sceneIds) {
-            this(arcId, chapterId, sceneIds, 0);
+            this(arcId, chapterId, sceneIds, 0, null);
         }
     }
 }

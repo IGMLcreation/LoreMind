@@ -1,10 +1,11 @@
 import { Component, Input, inject } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
-import { LucideAngularModule, ArrowRight } from 'lucide-angular';
+import { LucideAngularModule, ArrowRight, Compass } from 'lucide-angular';
 
 import { WritingRemark } from '../../services/writing-review.model';
-import { remarkAction } from '../../campaigns/writing-remark-action.helper';
+import { RemarkMethodHint, remarkAction, remarkMethodHint } from '../../campaigns/writing-remark-action.helper';
+import { findGuidedMethod } from '../../campaigns/guided/guided-methods';
 import { GapAction } from '../../campaigns/gap-action.helper';
 
 /**
@@ -25,6 +26,12 @@ import { GapAction } from '../../campaigns/gap-action.helper';
           {{ 'writingReview.see' | translate }}
           <lucide-icon [img]="ArrowRight" [size]="13"></lucide-icon>
         </a>
+        @if (methodHint; as hint) {
+          <a class="remark-link remark-method" [routerLink]="hint.action.link" [queryParams]="hint.action.queryParams ?? null">
+            <lucide-icon [img]="Compass" [size]="13"></lucide-icon>
+            {{ 'writingReview.methodHint' | translate: { method: (methodNameKey | translate) } }}
+          </a>
+        }
       }
     </article>
   `,
@@ -55,11 +62,14 @@ import { GapAction } from '../../campaigns/gap-action.helper';
       text-decoration: none;
     }
     .remark-link:hover { color: #c7d2fe; text-decoration: underline; }
+    .remark-method { color: #fcd34d; font-weight: 500; }
+    .remark-method:hover { color: #fde68a; }
     .remark-link:focus-visible { outline: 2px solid #6c63ff; outline-offset: 2px; border-radius: 4px; }
   `]
 })
 export class WritingRemarkCardComponent {
   readonly ArrowRight = ArrowRight;
+  readonly Compass = Compass;
   private readonly translate = inject(TranslateService);
 
   @Input({ required: true }) remark!: WritingRemark;
@@ -68,16 +78,28 @@ export class WritingRemarkCardComponent {
   @Input() showLink = true;
 
   key(part: 'observation' | 'why' | 'question'): string {
-    return `writingReview.rules.${this.remark.ruleId}.${part}`;
+    // Arc créé d'office (jamais montré à l'auteur) : formulation qui ne le nomme pas.
+    const variant = part === 'observation' && this.remark.params['implicitArc'] ? 'observationNoArc' : part;
+    return `writingReview.rules.${this.remark.ruleId}.${variant}`;
   }
 
   get action(): GapAction {
     return remarkAction(this.remark, this.campaignId);
   }
 
+  /** Méthode guidée qui répond à la remarque, si l'une d'elles s'y prête. */
+  get methodHint(): RemarkMethodHint | null {
+    return remarkMethodHint(this.remark, this.campaignId);
+  }
+
+  get methodNameKey(): string {
+    return `guided.${findGuidedMethod(this.methodHint?.methodId ?? null)?.i18nKey}.name`;
+  }
+
   /** Paramètres du texte : ceux du back + le nom de l'entité + le genre de scène traduit. */
   get textParams(): Record<string, string> {
     const params: Record<string, string> = { ...this.remark.params, entity: this.remark.entityName ?? '' };
+    delete params['guidedMethod']; // indication pour le lien « méthode », pas un texte à afficher
     const kind = this.remark.params['kind'];
     if (kind) {
       params['kind'] = this.translate.instant(kind === 'COMBAT' ? 'writingReview.kindCombat' : `sceneType.${kind}`);

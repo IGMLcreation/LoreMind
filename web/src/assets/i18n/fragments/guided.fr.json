@@ -20,7 +20,7 @@
     "placementNewArcLabel": "Nom du nouvel arc",
     "placementNewArcPlaceholder": "Ex. : Les terres du Nord",
     "reviewArc": "Arc",
-    "reviewChapter": "Chapitre",
+    "reviewChapter": "Aventure",
     "linkScenes": "Relier les salles dans l'ordre (sorties « Vers la salle suivante »)",
     "linkLabel": "Vers la salle suivante",
     "reviewAfter": "Tout reste modifiable ensuite. Pense à jeter un œil à la « Relecture d'éditeur » sur la page de la campagne : elle te dira ce qui peut encore être renforcé.",
@@ -29,7 +29,7 @@
       "steps": {
         "placement": {
           "title": "Le donjon en 5 salles",
-          "why": "Une méthode simple pour écrire une aventure courte et complète, idéale pour une séance. Elle enchaîne cinq temps forts : un gardien à l'entrée, une épreuve qui ne se règle pas à l'épée, un revers, le climax, puis la récompense. Le « donjon » peut être n'importe quel lieu : un manoir, un navire, une forêt, un bal masqué… Commence par choisir où ranger l'aventure dans ta campagne.",
+          "why": "Une méthode simple pour écrire une aventure courte et complète, idéale pour une séance. Elle enchaîne cinq temps forts : un gardien à l'entrée, une épreuve qui ne se règle pas à l'épée, un revers, le climax, puis la récompense. Le « donjon » peut être n'importe quel lieu : un manoir, un navire, une forêt, un bal masqué…",
           "example": "Une crypte sous la chapelle d'un village, où une relique a été volée. Ou le bateau d'un contrebandier, la nuit de son départ."
         },
         "frame": {
@@ -69,7 +69,7 @@
         },
         "review": {
           "title": "Ton aventure est prête à être créée",
-          "why": "Voici ce qui va être créé : un chapitre et ses cinq scènes, déjà typées pour que la relecture puisse t'aider sur le rythme."
+          "why": "Voici ce qui va être créé : une aventure et ses cinq scènes, déjà typées pour que la relecture puisse t'aider sur le rythme."
         }
       },
       "fields": {
@@ -231,10 +231,11 @@
           "name": "La récompense"
         }
       },
-      "tagline": "Une aventure courte en cinq temps dans un même lieu : un gardien, une épreuve, un revers, le climax, la récompense."
+      "tagline": "Une aventure courte en cinq temps dans un même lieu : un gardien, une épreuve, un revers, le climax, la récompense.",
+      "fits": "Une séance, un seul lieu. Idéale pour débuter ou pour une quête annexe."
     },
     "chooserTitle": "Écrire avec une méthode guidée",
-    "chooserIntro": "Choisissez une structure : l'assistant vous pose les bonnes questions, étape par étape, puis crée le chapitre et ses scènes. Vous pouvez tout écrire vous-même, ou partir d'une idée et laisser l'IA proposer des réponses que vous corrigez.",
+    "chooserIntro": "Choisissez une structure : l'assistant vous pose les bonnes questions, étape par étape, puis crée l'aventure et ses scènes. Vous pouvez tout écrire vous-même, ou partir d'une idée et laisser l'IA proposer des réponses que vous corrigez.",
     "chooserStart": "Commencer",
     "chooserScenes": "{{count}} scènes",
     "reviewClock": "Une horloge « {{name}} » de {{segments}} segments sera créée dans chaque partie de la campagne.",
@@ -250,7 +251,7 @@
       "steps": {
         "placement": {
           "title": "Où ranger l'enquête ?",
-          "why": "L'enquête devient un chapitre. Rangez-la dans un arc existant ou créez-en un nouveau.",
+          "why": "L'enquête devient une aventure de votre campagne, rangée dans l'arc de votre choix.",
           "example": "Un arc « La saison des cendres » qui regroupe plusieurs affaires."
         },
         "mystery": {
@@ -290,7 +291,7 @@
         },
         "review": {
           "title": "Récapitulatif",
-          "why": "Vérifiez les scènes avant de créer le chapitre. Tout reste modifiable ensuite, et la relecture vous signalera ce qui manque."
+          "why": "Vérifiez les scènes avant de créer l'aventure. Tout reste modifiable ensuite, et la relecture vous signalera ce qui manque."
         }
       },
       "fields": {
@@ -472,7 +473,8 @@
         "proactive": {
           "name": "L'adversaire riposte"
         }
-      }
+      },
+      "fits": "Une à deux séances. Pour une table qui aime interroger, fouiller et recouper."
     },
     "villainPlan": {
       "name": "Plan du méchant",
@@ -480,7 +482,7 @@
       "steps": {
         "placement": {
           "title": "Où ranger le plan ?",
-          "why": "Le plan devient un chapitre dont les scènes sont des événements à déclencher au fil des séances. Rangez-le dans un arc existant ou créez-en un nouveau.",
+          "why": "Le plan devient une aventure dont les scènes sont des événements à déclencher au fil des séances.",
           "example": "L'arc principal de la campagne, pour que la menace pèse sur tout le reste."
         },
         "villain": {
@@ -525,7 +527,7 @@
         },
         "review": {
           "title": "Récapitulatif",
-          "why": "Vérifiez les étapes avant de créer le chapitre. Les scènes ne sont pas reliées entre elles : c'est l'adversaire qui avance, à vous de déclencher chaque étape au bon moment."
+          "why": "Vérifiez les étapes avant de créer l'aventure. Les scènes ne sont pas reliées entre elles : c'est l'adversaire qui avance, à vous de déclencher chaque étape au bon moment."
         }
       },
       "fields": {
@@ -733,7 +735,8 @@
           "name": "Le but atteint"
         },
         "clockName": "Le plan de l'adversaire"
-      }
+      },
+      "fits": "Un fil rouge sur plusieurs séances, à poser par-dessus le reste de la campagne."
     },
     "ai": {
       "title": "Ton idée de départ",
@@ -747,6 +750,61 @@
       "error": "L'IA n'a pas répondu. Vérifie le moteur IA dans les Paramètres, puis réessaie.",
       "hint": "L'IA développe ton idée en suivant la méthode étape par étape, et ne remplit que les champs vides : elle ne touche jamais à ce que tu as écrit.",
       "ideaFirst": "Écris d'abord ton idée : l'IA part toujours de ce que tu as en tête, jamais de rien."
+    },
+    "arcEntryTitle": "Écrire la prochaine aventure de cet arc avec une méthode guidée",
+    "createAltTitle": "Partir d'une méthode guidée",
+    "createAltText": "Donjon en 5 salles, enquête, plan du méchant : l'assistant te pose les questions et crée l'aventure avec ses scènes.",
+    "createAltOr": "ou créer une aventure vide",
+    "structure": {
+      "title": "Méthode suivie : {{method}}",
+      "progress": "Temps avec une scène : {{done}} sur {{total}}",
+      "missing": "Pas encore de scène",
+      "create": "Créer cette scène",
+      "assign": "Confier ce rôle à une scène existante…",
+      "unassign": "Retirer le rôle",
+      "unassignTitle": "La scène reste dans l'aventure : elle ne tient simplement plus ce rôle.",
+      "others": "{{n}} autre(s) scène(s) ne tiennent aucun rôle dans la méthode.",
+      "detach": "Ne plus suivre cette méthode",
+      "detachTitle": "Ne plus suivre cette méthode ?",
+      "detachMessage": "Les scènes restent telles quelles : seuls le rappel de la méthode et le rôle des scènes disparaissent.",
+      "offer": "Aucune méthode guidée n'est suivie ici.",
+      "offerButton": "Suivre une méthode",
+      "applyTitle": "Choisir une méthode",
+      "applyIntro": "Rien n'est réécrit : la méthode te montre les temps de l'aventure, et tu indiques quelle scène tient chaque rôle, ou tu crées celles qui manquent.",
+      "apply": "Suivre cette méthode",
+      "suggested": "Conseillée par la relecture",
+      "seeChapter": "Voir toute la méthode",
+      "error": "L'opération a échoué. Réessaie dans un instant."
+    },
+    "placementSimple": "Ta campagne est encore toute simple : l'aventure y sera rangée directement. Tu pourras l'organiser en arcs plus tard.",
+    "placementContext": "L'aventure sera rangée dans l'arc « {{name}} ».",
+    "placementContextQuest": "L'aventure sera rangée dans « {{name}} », un arc à ordre libre.",
+    "placementChange": "La ranger ailleurs",
+    "placementQuest": "La ranger dans un arc à ordre libre",
+    "placementQuestArcLabel": "Arc à ordre libre",
+    "reviewQuest": "Aventure",
+    "reviewQuestArc": "Arc à ordre libre",
+    "questEntry": "Méthode guidée",
+    "questEntryTitle": "Écrire une aventure de cet arc avec une méthode guidée",
+    "intents": {
+      "title": "Quel genre de séance voulez-vous écrire ?",
+      "advised": "Conseillée",
+      "first": {
+        "label": "Ma première aventure, courte et complète",
+        "why": "Cinq temps dans un seul lieu : c'est la structure la plus simple pour réussir une séance."
+      },
+      "mystery": {
+        "label": "Un mystère à élucider",
+        "why": "Les pistes se recoupent : l'enquête avance même si les joueurs ratent un indice."
+      },
+      "threat": {
+        "label": "Une menace qui grandit en coulisse",
+        "why": "L'adversaire suit son plan étape par étape, que les joueurs s'en mêlent ou non."
+      },
+      "unsure": {
+        "label": "Je ne sais pas encore",
+        "why": "Dans le doute, commencez par celle-ci : c'est la plus simple, et elle marche avec n'importe quel lieu."
+      }
     }
   }
 }

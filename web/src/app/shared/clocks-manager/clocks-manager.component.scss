@@ -10,6 +10,44 @@
   font-style: italic;
 }
 
+// Champs et boutons d'ajout (créer un front, créer ou modifier une horloge) : sans style
+// propre, ils gardaient l'aspect clair du navigateur — les styles `.btn-add` de la page
+// hôte ne traversent pas l'encapsulation du composant.
+.clocks-manager {
+  input[type="text"],
+  select {
+    padding: 0.45rem 0.65rem;
+    background: var(--color-bg, #1f2937);
+    border: 1px solid var(--color-border, #374151);
+    border-radius: 6px;
+    color: var(--color-text, #e0e0e0);
+    font-family: inherit;
+    font-size: 0.85rem;
+    outline: none;
+
+    &::placeholder { color: var(--color-text-muted, #9aa0aa); }
+    &:focus { border-color: var(--color-primary, #6c63ff); }
+  }
+
+  .btn-add {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    padding: 0.45rem 0.8rem;
+    background: var(--color-primary, #6c63ff);
+    border: none;
+    border-radius: 6px;
+    color: #fff;
+    font-size: 0.85rem;
+    font-weight: 500;
+    cursor: pointer;
+    transition: background 0.2s;
+
+    &:hover:not(:disabled) { background: #5b52e0; }
+    &:disabled { opacity: 0.45; cursor: not-allowed; }
+  }
+}
+
 .front-group {
   margin-bottom: 1.1rem;
 }

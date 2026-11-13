@@ -49,6 +49,7 @@
   border: 1px solid transparent;
   border-radius: 6px;
   background: transparent;
+  color: inherit;          // sans quoi le champ garde le texte noir du navigateur
   font-size: 0.95rem;
   font-weight: 600;
 
@@ -64,6 +65,8 @@
   padding: 0.3rem 0.4rem;
   border: 1px solid var(--color-border, #d8d8d8);
   border-radius: 6px;
+  background: var(--color-bg, #1f2937);
+  color: inherit;
   font-size: 0.85rem;
   text-align: center;
 }
@@ -82,8 +85,9 @@
   display: inline-flex;
   align-items: center;
   font-size: 0.85rem;
+  color: inherit;
 
-  &:hover { background: rgba(0,0,0,0.05); }
+  &:hover { background: rgba(255, 255, 255, 0.08); }
   &:disabled { opacity: 0.35; cursor: not-allowed; }
 }
 .btn-icon-danger {

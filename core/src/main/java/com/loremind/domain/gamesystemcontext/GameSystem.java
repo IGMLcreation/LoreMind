@@ -68,6 +68,13 @@ public class GameSystem {
      */
     private String foundryActorType;
 
+    /**
+     * Modèle de sort : champs propres au système portés par chaque {@link Spell} du
+     * catalogue (portée, durée, coût…), en texte ou en nombre. Géré avec le catalogue
+     * (cf. SpellCatalogService), pas avec les modèles de fiche.
+     */
+    private List<TemplateField> spellTemplate;
+
     /** Auteur déclaré — futur marketplace. Nullable. */
     private String author;
 
@@ -118,6 +125,16 @@ public class GameSystem {
 
     public void replaceEnemyTemplate(List<TemplateField> fields) {
         enemyTemplate = validateAndCopy(fields);
+    }
+
+    public void replaceSpellTemplate(List<TemplateField> fields) {
+        spellTemplate = validateAndCopy(fields);
+    }
+
+    /** Jamais null : un système sans modèle de sort a une liste vide. */
+    public List<TemplateField> getSpellTemplate() {
+        if (spellTemplate == null) spellTemplate = new ArrayList<>();
+        return spellTemplate;
     }
 
     // --- Helpers privés ----------------------------------------------------

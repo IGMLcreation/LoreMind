@@ -8,6 +8,7 @@ import org.springframework.stereotype.Repository;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.HashMap;
 import java.util.Optional;
 
 /**
@@ -91,6 +92,9 @@ public class PostgresQuestRepository implements QuestRepository {
                 .illustrationImageIds(e.getIllustrationImageIds() != null
                         ? new ArrayList<>(e.getIllustrationImageIds())
                         : new ArrayList<>())
+                .illustrationPlacements(e.getIllustrationPlacements() != null
+                        ? new HashMap<>(e.getIllustrationPlacements())
+                        : new HashMap<>())
                 .createdAt(e.getCreatedAt())
                 .updatedAt(e.getUpdatedAt())
                 .build();
@@ -121,6 +125,9 @@ public class PostgresQuestRepository implements QuestRepository {
                 .illustrationImageIds(q.getIllustrationImageIds() != null
                         ? new ArrayList<>(q.getIllustrationImageIds())
                         : new ArrayList<>())
+                .illustrationPlacements(q.getIllustrationPlacements() != null
+                        ? new HashMap<>(q.getIllustrationPlacements())
+                        : new HashMap<>())
                 .createdAt(q.getCreatedAt())
                 .updatedAt(q.getUpdatedAt())
                 .build();

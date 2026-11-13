@@ -1,0 +1,130 @@
+.sheet-spells {
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+  margin-top: 1.5rem;
+  padding-top: 1.25rem;
+  border-top: 1px solid #1f2937;
+
+  h2 {
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+    margin: 0;
+    color: white;
+    font-size: 1rem;
+    font-weight: 600;
+  }
+}
+
+.sheet-spells-hint {
+  margin: 0;
+  color: #6b7280;
+  font-size: 0.85rem;
+}
+
+.sheet-spells-error {
+  margin: 0;
+  color: #fca5a5;
+  font-size: 0.85rem;
+}
+
+// --- Sorts connus (édition) --------------------------------------------------
+.sheet-spells-known,
+.sheet-spells-add {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.known-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.25rem 0.3rem 0.25rem 0.55rem;
+  background: rgba(108, 99, 255, 0.14);
+  border: 1px solid rgba(108, 99, 255, 0.45);
+  border-radius: 999px;
+}
+
+.known-level {
+  padding: 0 0.4rem;
+  border-radius: 999px;
+  background: rgba(108, 99, 255, 0.25);
+  color: #ddd6fe;
+  font-size: 0.7rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.known-name {
+  color: white;
+  font-size: 0.88rem;
+  font-weight: 500;
+}
+
+.known-remove {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.4rem;
+  height: 1.4rem;
+  background: transparent;
+  border: none;
+  border-radius: 999px;
+  color: #9ca3af;
+  cursor: pointer;
+
+  &:hover { color: #fca5a5; background: rgba(255, 255, 255, 0.06); }
+}
+
+// --- Ajout depuis le catalogue ------------------------------------------------
+.sheet-spells-search {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  max-width: 24rem;
+  padding: 0 0.6rem;
+  background: #0b1220;
+  border: 1px solid #1f2937;
+  border-radius: 8px;
+  color: #6b7280;
+
+  &:focus-within { border-color: #a78bfa; }
+
+  input {
+    flex: 1;
+    min-width: 0;
+    padding: 0.45rem 0;
+    background: transparent;
+    border: none;
+    outline: none;
+    color: #e5e7eb;
+    font-size: 0.9rem;
+    font-family: inherit;
+  }
+}
+
+.add-spell {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.25rem 0.6rem;
+  background: transparent;
+  border: 1px dashed #374151;
+  border-radius: 999px;
+  color: #d1d5db;
+  font-size: 0.85rem;
+  font-family: inherit;
+  cursor: pointer;
+
+  &:hover { border-color: #a78bfa; border-style: solid; color: white; }
+}
+
+.add-school {
+  color: #6b7280;
+  font-size: 0.75rem;
+}

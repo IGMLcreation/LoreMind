@@ -19,3 +19,38 @@
 
 // Le bouton "Créer" prend toute la largeur restante.
 .btn-primary { flex: 1; }
+
+// Alternative « méthode guidée » : même importance visuelle que le formulaire vide.
+.guided-alt {
+  display: flex;
+  align-items: center;
+  gap: 0.85rem;
+  padding: 0.9rem 1rem;
+  margin-bottom: 0.75rem;
+  background: rgba(251, 191, 36, 0.06);
+  border: 1px solid rgba(251, 191, 36, 0.3);
+  border-radius: 10px;
+  color: #d1d5db;
+  text-decoration: none;
+  transition: background 0.2s, border-color 0.2s;
+
+  &:hover { background: rgba(251, 191, 36, 0.12); border-color: #fbbf24; }
+  &:focus-visible { outline: 2px solid #6c63ff; outline-offset: 2px; }
+}
+
+.guided-alt-icon { color: #fbbf24; flex-shrink: 0; }
+
+.guided-alt-text {
+  flex: 1;
+  font-size: 0.86rem;
+  line-height: 1.45;
+
+  strong { display: block; color: #f3f4f6; font-size: 0.92rem; }
+}
+
+.guided-alt-or {
+  margin: 0 0 1.25rem;
+  color: #6b7280;
+  font-size: 0.8rem;
+  text-align: center;
+}

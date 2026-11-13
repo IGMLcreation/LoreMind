@@ -202,3 +202,52 @@ async def test_sse_skips_keepalive_and_malformed_lines(cls, url, skw, supports_j
 def test_missing_api_key_raises_at_construction(cls, skw):
     with pytest.raises(LLMProviderError):
         cls(_settings(**skw))
+
+
+# --- Modèles à raisonnement : `content` en liste de morceaux typés -----------
+
+def _sse_deltas(*contents: object) -> str:
+    """Comme `_sse`, mais `content` peut être une liste de morceaux typés."""
+    lines: list[str] = []
+    for c in contents:
+        lines.append("data: " + json.dumps({"choices": [{"delta": {"content": c}}]}))
+        lines.append("")
+    lines += ["data: [DONE]", ""]
+    return "\n".join(lines)
+
+
+# Les trois phases d'un flux Mistral Large 4 : réflexion, fin de réflexion + début
+# de la réponse dans la même liste, puis suite de la réponse en texte simple.
+_REASONING_STREAM = _sse_deltas(
+    [{"type": "thinking", "thinking": [{"type": "text", "text": "L'utilisateur veut"}]}],
+    [{"type": "thinking", "thinking": [{"type": "text", "text": " un mot."}]}],
+    [{"type": "thinking", "thinking": [], "closed": True}, {"type": "text", "text": "Bon"}],
+    "jour",
+)
+
+
+@pytest.mark.parametrize("cls, url, skw, supports_json, label", CASES)
+@respx.mock
+async def test_generate_keeps_only_the_answer_of_a_reasoning_model(cls, url, skw, supports_json, label):
+    respx.post(url).mock(return_value=httpx.Response(200, text=_REASONING_STREAM))
+    svc = cls(_settings(**skw))
+    assert await svc.generate("x", output_format="json") == "Bonjour"
+
+
+@pytest.mark.parametrize("cls, url, skw, supports_json, label", CASES)
+@respx.mock
+async def test_stream_chat_hides_the_thinking_of_a_reasoning_model(cls, url, skw, supports_json, label):
+    respx.post(url).mock(return_value=httpx.Response(200, text=_REASONING_STREAM))
+    svc = cls(_settings(**skw))
+    tokens = [t async for t in svc.stream_chat([ChatMessage(role="user", content="x")])]
+    assert tokens == ["Bon", "jour"]
+
+
+@pytest.mark.parametrize("cls, url, skw, supports_json, label", CASES)
+@respx.mock
+async def test_generate_survives_a_reasoning_only_stream(cls, url, skw, supports_json, label):
+    """Que de la réflexion, aucune réponse : chaîne vide, pas d'exception de type."""
+    body = _sse_deltas([{"type": "thinking", "thinking": [{"type": "text", "text": "…"}]}])
+    respx.post(url).mock(return_value=httpx.Response(200, text=body))
+    svc = cls(_settings(**skw))
+    assert await svc.generate("x") == ""

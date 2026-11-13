@@ -24,6 +24,8 @@ final class ImportIdMaps {
     final Map<Long, Long> storedFileMap = new HashMap<>();
 
     final Map<Long, Long> gameSystemMap = new HashMap<>();
+    /** Sorts des catalogues : sert à remapper les sorts connus des fiches. */
+    final Map<Long, Long> spellMap = new HashMap<>();
     final Map<Long, Long> loreMap = new HashMap<>();
     final Map<Long, Long> loreNodeMap = new HashMap<>();
     final Map<Long, Long> templateMap = new HashMap<>();

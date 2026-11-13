@@ -1,0 +1,24 @@
+/* Theme « Parchemin », format A5 : surcharges ajoutees apres export-parchment.css (page etroite,
+   une colonne, couverture sur une seule page).
+   ATTENTION : ce CSS est injecte tel quel dans le document XML — ni esperluette ni chevron ici. */
+.cover { padding-top: 3cm; }
+.cover.has-art { padding-top: .2cm; }
+.cover.cover-illustrated { padding: 0; }
+.cover-kicker { font-size: 8pt; letter-spacing: .24em; }
+.cover-title { font-size: 21pt; margin-top: .3cm; }
+.cover-subtitle { font-size: 12pt; margin-top: .2cm; }
+.cover-rule { width: 4.2cm; margin: .35cm auto; }
+.cover-art { margin: .1cm 0 .35cm; }
+.cover-meta { font-size: 9.5pt; }
+.cover-edition { margin-top: .25cm; }
+.cover-author { margin-top: .5cm; font-size: 10.5pt; }
+.cover-version { margin-top: .15cm; }
+.cover-caption { bottom: .8cm; left: .9cm; right: .9cm; padding: .45cm .5cm .4cm; }
+.plate .caption { right: .6cm; bottom: .6cm; }
+h1.part, h1.toc-title { font-size: 18pt; }
+.arc-head { font-size: 14pt; }
+.chapter-head { font-size: 11.5pt; }
+.scene-head { font-size: 10pt; }
+.persona-name { font-size: 11.5pt; }
+.stat-array th { padding: 3pt 4pt 0; }
+.stat-array td { padding: 0 4pt 3pt; }

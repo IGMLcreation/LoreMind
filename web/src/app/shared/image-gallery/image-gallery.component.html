@@ -245,6 +245,15 @@
   }
 </div>
 
+<!-- Placement de chaque image dans le livret PDF (galeries d'illustrations en edition). -->
+@if (editable && placements) {
+  <app-image-placements
+    [imageIds]="imageIds"
+    [placements]="placements"
+    (placementsChange)="placementsChange.emit($event)">
+  </app-image-placements>
+}
+
 <!-- Etat vide (lecture uniquement). -->
 
 <!-- Lightbox : image plein ecran sur fond noir, clic pour fermer. -->

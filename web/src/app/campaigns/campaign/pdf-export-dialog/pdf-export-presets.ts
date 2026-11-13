@@ -1,4 +1,4 @@
-import { PDF_SECTIONS, PdfExportOptions, PdfSection } from '../../../services/pdf-export.model';
+import { PDF_SECTIONS, PdfExportOptions, PdfSection, PdfTheme } from '../../../services/pdf-export.model';
 
 /** Choix de la modale d'export PDF (état éditable). */
 export interface PdfExportChoice {
@@ -7,6 +7,8 @@ export interface PdfExportChoice {
   print: boolean;
   sections: ReadonlySet<PdfSection>;
   lore: 'ALL' | 'LINKED';
+  theme: PdfTheme;
+  shortNames: boolean;
 }
 
 /**
@@ -31,5 +33,8 @@ export function toggleSection(sections: ReadonlySet<PdfSection>, section: PdfSec
 export function toExportOptions(choice: PdfExportChoice): PdfExportOptions | null {
   const sections = PDF_SECTIONS.filter(s => choice.sections.has(s));
   if (sections.length === 0) return null;
-  return { edition: choice.edition, format: choice.format, print: choice.print, sections, lore: choice.lore };
+  return {
+    edition: choice.edition, format: choice.format, print: choice.print, sections, lore: choice.lore, theme: choice.theme,
+    shortNames: choice.shortNames,
+  };
 }

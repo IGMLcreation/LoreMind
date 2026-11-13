@@ -210,6 +210,31 @@ final class PdfHtml {
         }
     }
 
+    /**
+     * Texte d'ouverture (theme Parchemin) : texte courant sans libelle. Le premier paragraphe
+     * recoit une lettrine s'il commence par une lettre et compte au moins {@code dropCapMinChars}
+     * caracteres — plus court, la lettrine depasserait du paragraphe. La lettrine est un span
+     * flottant : openhtmltopdf ignore {@code float} sur le pseudo-element {@code :first-letter}.
+     */
+    static void lead(StringBuilder b, String value, int dropCapMinChars) {
+        if (!notBlank(value)) return;
+        StringBuilder text = new StringBuilder();
+        prose(text, value);
+        String first = value.strip();
+        String open = "<p class=\"prose\">";
+        boolean dropCap = text.indexOf(open) == 0 && Character.isLetter(first.charAt(0))
+                && text.indexOf("</p>") - open.length() >= dropCapMinChars;
+        b.append("<div class=\"lead\">");
+        if (dropCap) {
+            b.append("<p class=\"prose has-dropcap\"><span class=\"dropcap\">")
+                    .append(esc(first.substring(0, 1).toUpperCase(Locale.ROOT))).append(SPAN_CLOSE)
+                    .append(text, open.length() + 1, text.length());
+        } else {
+            b.append(text);
+        }
+        b.append(DIV_CLOSE);
+    }
+
     private static String paragraphHtml(TextBlock t) {
         StringBuilder p = new StringBuilder();
         for (int i = 0; i < t.lines().size(); i++) {

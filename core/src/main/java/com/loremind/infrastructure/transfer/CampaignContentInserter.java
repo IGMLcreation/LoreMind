@@ -133,6 +133,7 @@ class CampaignContentInserter {
             e.setHooks(d.hooks());
             e.setRelatedPageIds(d.relatedPageIds()); // remappe en 2e passe
             e.setIllustrationImageIds(IdRemapper.remapStringList(maps.imageMap, d.illustrationImageIds()));
+            e.setIllustrationPlacements(IdRemapper.remapStringKeys(maps.imageMap, d.illustrationPlacements()));
             maps.arcMap.put(d.id(), arcRepo.save(e).getId());
         }
         result.count("arcs", maps.arcMap.size());
@@ -216,8 +217,10 @@ class CampaignContentInserter {
             e.setGmNotes(d.gmNotes());
             e.setPlayerObjectives(d.playerObjectives());
             e.setNarrativeStakes(d.narrativeStakes());
+            e.setGuidedMethod(d.guidedMethod());
             e.setRelatedPageIds(d.relatedPageIds()); // remappe en 2e passe
             e.setIllustrationImageIds(IdRemapper.remapStringList(maps.imageMap, d.illustrationImageIds()));
+            e.setIllustrationPlacements(IdRemapper.remapStringKeys(maps.imageMap, d.illustrationPlacements()));
             maps.chapterMap.put(d.id(), chapterRepo.save(e).getId());
         }
         result.count("chapters", maps.chapterMap.size());
@@ -246,6 +249,7 @@ class CampaignContentInserter {
             e.setNarrativeStakes(d.narrativeStakes());
             e.setRelatedPageIds(d.relatedPageIds());                                               // remappé 2e passe
             e.setIllustrationImageIds(IdRemapper.remapStringList(maps.imageMap, d.illustrationImageIds()));
+            e.setIllustrationPlacements(IdRemapper.remapStringKeys(maps.imageMap, d.illustrationPlacements()));
             maps.questMap.put(d.id(), questRepo.save(e).getId());
         }
 
@@ -317,11 +321,13 @@ class CampaignContentInserter {
             e.setEnemyIds(d.enemyIds());            // remappe en 2e passe
             e.setRelatedPageIds(d.relatedPageIds()); // remappe en 2e passe
             e.setIllustrationImageIds(IdRemapper.remapStringList(maps.imageMap, d.illustrationImageIds()));
+            e.setIllustrationPlacements(IdRemapper.remapStringKeys(maps.imageMap, d.illustrationPlacements()));
             e.setBattlemaps(resolveBattlemaps(d, maps));
             e.setGraphX(d.graphX());
             e.setGraphY(d.graphY());
             e.setTactics(d.tactics());
             e.setPurpose(d.purpose());
+            e.setGuidedRole(d.guidedRole());
             e.setBranches(d.branches());             // remappe en 2e passe
             // Rooms : l'id (UUID) et les branches restent tels quels ; seules leurs refs
             // d'images (galerie + plan) sont remappees vers les images importees.

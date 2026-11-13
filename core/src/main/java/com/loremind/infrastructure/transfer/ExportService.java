@@ -19,6 +19,7 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.io.UncheckedIOException;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
@@ -49,6 +50,8 @@ public class ExportService {
     private static final QuestNodeListJsonConverter NODE_CONVERTER = new QuestNodeListJsonConverter();
 
     private final GameSystemJpaRepository gameSystemRepo;
+    private final SpellJpaRepository spellRepo;
+    private final SheetSpellJpaRepository sheetSpellRepo;
     private final LoreJpaRepository loreRepo;
     private final LoreNodeJpaRepository loreNodeRepo;
     private final TemplateJpaRepository templateRepo;
@@ -78,6 +81,8 @@ public class ExportService {
     private final String appVersion;
 
     public ExportService(GameSystemJpaRepository gameSystemRepo,
+                         SpellJpaRepository spellRepo,
+                         SheetSpellJpaRepository sheetSpellRepo,
                          LoreJpaRepository loreRepo,
                          LoreNodeJpaRepository loreNodeRepo,
                          TemplateJpaRepository templateRepo,
@@ -106,6 +111,8 @@ public class ExportService {
                          ObjectMapper objectMapper,
                          @Nullable BuildProperties buildProperties) {
         this.gameSystemRepo = gameSystemRepo;
+        this.spellRepo = spellRepo;
+        this.sheetSpellRepo = sheetSpellRepo;
         this.loreRepo = loreRepo;
         this.loreNodeRepo = loreNodeRepo;
         this.templateRepo = templateRepo;
@@ -177,7 +184,8 @@ public class ExportService {
                 map(questProgressionRepo.findAll(), this::toQuestProgressionDto),
                 map(questRepo.findAll(), this::toQuestDto),
                 map(clockRepo.findAll(), this::toClockDto),
-                map(frontRepo.findAll(), this::toFrontDto));
+                map(frontRepo.findAll(), this::toFrontDto),
+                map(sheetSpellRepo.findAll(), this::toSheetSpellDto));
     }
 
     /**
@@ -230,7 +238,25 @@ public class ExportService {
                 map(play.questProgressions(), this::toQuestProgressionDto),
                 map(campaignQuests, this::toQuestDto),
                 map(play.clocks(), this::toClockDto),
-                map(play.fronts(), this::toFrontDto));
+                map(play.fronts(), this::toFrontDto),
+                sheetSpellsOf(play.characters(), structure.npcs(), structure.enemies()));
+    }
+
+    /** Sorts connus des fiches exportées (les liens des autres campagnes restent dehors). */
+    private List<ContentExport.SheetSpellDto> sheetSpellsOf(List<CharacterJpaEntity> characters,
+                                                            List<NpcJpaEntity> npcs, List<EnemyJpaEntity> enemies) {
+        Set<String> owners = new HashSet<>();
+        characters.forEach(c -> owners.add("character:" + c.getId()));
+        npcs.forEach(n -> owners.add("npc:" + n.getId()));
+        enemies.forEach(e -> owners.add("enemy:" + e.getId()));
+        return sheetSpellRepo.findAll().stream()
+                .filter(link -> owners.contains(link.getOwnerType() + ":" + link.getOwnerId()))
+                .map(this::toSheetSpellDto)
+                .toList();
+    }
+
+    private ContentExport.SheetSpellDto toSheetSpellDto(SheetSpellJpaEntity e) {
+        return new ContentExport.SheetSpellDto(e.getOwnerType(), e.getOwnerId(), e.getSpellId(), e.getOrder());
     }
 
     /** Clôture structurelle de la campagne : arcs -> chapitres -> scènes, PNJ, ennemis, catalogues, tables. */
@@ -578,7 +604,11 @@ public class ExportService {
         return new ContentExport.GameSystemDto(e.getId(), e.getName(), e.getDescription(),
                 e.getRulesMarkdown(), e.getCharacterTemplate(), e.getNpcTemplate(),
                 e.getEnemyTemplate(), e.getFoundryActorType(), e.getAuthor(), e.isPublic(),
-                e.getRulesMarkdownEn());
+                e.getRulesMarkdownEn(), e.getSpellTemplate(),
+                spellRepo.findByGameSystemIdOrderByOrderAsc(e.getId()).stream()
+                        .map(s -> new ContentExport.SpellDto(s.getName(), s.getLevel(), s.getSchool(),
+                                s.getDescription(), s.getValues(), s.getId()))
+                        .toList());
     }
 
     private ContentExport.LoreDto toLoreDto(LoreJpaEntity e) {
@@ -615,7 +645,7 @@ public class ExportService {
                 e.getType() != null ? e.getType().name() : null,
                 e.getIcon(), e.getThemes(), e.getStakes(), e.getGmNotes(),
                 e.getRewards(), e.getResolution(), e.getRelatedPageIds(),
-                e.getIllustrationImageIds(), e.getHiddenTruth(), e.getHooks());
+                e.getIllustrationImageIds(), e.getHiddenTruth(), e.getHooks(), e.getIllustrationPlacements());
     }
 
     private ContentExport.ChapterDto toChapterDto(ChapterJpaEntity e) {
@@ -624,7 +654,8 @@ public class ExportService {
         return new ContentExport.ChapterDto(e.getId(), e.getName(), e.getDescription(),
                 e.getArcId(), e.getOrder(), "[]", e.getIcon(),
                 e.getGmNotes(), e.getPlayerObjectives(), e.getNarrativeStakes(),
-                e.getRelatedPageIds(), e.getIllustrationImageIds());
+                e.getRelatedPageIds(), e.getIllustrationImageIds(), e.getGuidedMethod(),
+                e.getIllustrationPlacements());
     }
 
     private ContentExport.QuestDto toQuestDto(QuestJpaEntity e) {
@@ -633,7 +664,7 @@ public class ExportService {
                 PREREQ_CONVERTER.convertToDatabaseColumn(e.getPrerequisites()),
                 NODE_CONVERTER.convertToDatabaseColumn(e.getNodes()),
                 e.getGmNotes(), e.getPlayerObjectives(), e.getNarrativeStakes(),
-                e.getRelatedPageIds(), e.getIllustrationImageIds());
+                e.getRelatedPageIds(), e.getIllustrationImageIds(), e.getIllustrationPlacements());
     }
 
     private ContentExport.SceneDto toSceneDto(SceneJpaEntity e) {
@@ -644,7 +675,8 @@ public class ExportService {
                 e.getEnemies(), e.getEnemyIds(), e.getRelatedPageIds(),
                 e.getIllustrationImageIds(), null, null, // legacy battlemap : plus émis
                 e.getBattlemaps(), e.getBranches(), e.getRooms(), e.getType(),
-                e.getGraphX(), e.getGraphY(), e.getTactics(), e.getPurpose());
+                e.getGraphX(), e.getGraphY(), e.getTactics(), e.getPurpose(), e.getGuidedRole(),
+                e.getIllustrationPlacements());
     }
 
     private ContentExport.CharacterDto toCharacterDto(CharacterJpaEntity e) {
