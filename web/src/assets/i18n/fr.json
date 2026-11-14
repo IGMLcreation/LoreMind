@@ -50,6 +50,14 @@
   },
   "settings": {
     "title": "Paramètres",
+    "tabs": {
+      "label": "Rubriques des paramètres",
+      "general": "Général",
+      "ai": "IA",
+      "imports": "Imports et ateliers",
+      "data": "Données"
+    },
+    "unsaved": "Modifications non enregistrées",
     "data": {
       "title": "Sauvegarde des données",
       "hint": "Exportez tout votre contenu (systèmes de jeu, lores, campagnes + images) dans un fichier, pour le sauvegarder ou le transférer vers une autre instance. L'import <strong>ajoute</strong> le contenu sans supprimer l'existant.",
@@ -119,7 +127,7 @@
     "provider": "Fournisseur",
     "embeddings": {
       "title": "Embeddings (Atelier RAG)",
-      "hint": "Modèle utilisé pour <strong>indexer les sources PDF</strong> des ateliers et y faire de la recherche. C'est un modèle <strong>séparé</strong> du modèle de chat ci-dessus.",
+      "hint": "Modèle utilisé pour <strong>indexer les sources PDF</strong> des ateliers et y faire de la recherche. C'est un modèle <strong>séparé</strong> du modèle de chat (onglet <strong>IA</strong>).",
       "provider": "Fournisseur d'embeddings",
       "providerOllama": "Ollama (local, gratuit)",
       "providerMistral": "Mistral (cloud, EU)",

@@ -1,8 +1,11 @@
 import { Component, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { Router } from '@angular/router';
-import { LucideAngularModule, ArrowLeft, RefreshCw, Save, Check, AlertCircle, Plus } from 'lucide-angular';
+import { ActivatedRoute, Router } from '@angular/router';
+import {
+  LucideAngularModule, LucideIconData, ArrowLeft, RefreshCw, Save, Check, AlertCircle, Plus,
+  Database, FileText, SlidersHorizontal, Sparkles
+} from 'lucide-angular';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { SettingsService, AppSettings, AppSettingsUpdate, OneMinModelGroup, OpenRouterModel, MistralModel, GeminiModel, ImportResult } from '../services/settings.service';
 import { LayoutService } from '../services/layout.service';
@@ -14,12 +17,17 @@ import { LanguageSwitcherComponent } from '../shared/language-switcher/language-
 import { FileDropDirective } from '../shared/file-drop.directive';
 import { RemoteAccessSectionComponent } from './remote-access-section/remote-access-section.component';
 import { RemoteAccessService } from '../services/remote-access.service';
+import { SETTINGS_TABS, SettingsTab, isSavedTab, resolveTab, visibleTabs } from './settings-tabs.util';
 
 /**
  * Ecran de parametrage du LLM utilise par le Brain.
  *
  * Responsabilite : le FORMULAIRE de configuration (fournisseur LLM, modeles,
  * cles API, embeddings RAG, fenetre de contexte, import PDF) + sa sauvegarde.
+ *
+ * L'ecran est range en onglets (General, IA, Imports et ateliers, Donnees) ; l'onglet
+ * ouvert est rappele dans l'URL (`?tab=ai`) pour survivre a un rechargement. Tout reste
+ * dans le meme formulaire : changer d'onglet ne perd rien.
  *
  * Les responsabilites voisines sont des sous-composants standalone :
  *  - UpdatesSectionComponent : mises a jour conteneurs + canal beta ;
@@ -97,9 +105,15 @@ export class SettingsComponent implements OnInit {
   /** True si l'utilisateur a coche "effacer la cle Gemini". */
   clearGeminiKey = false;
 
+  /** Onglet ouvert. */
+  tab: SettingsTab = 'general';
+  /** Réglages tels qu'enregistrés, pour savoir si une modification attend d'être enregistrée. */
+  private savedSnapshot = '';
+
   constructor(
     private settingsService: SettingsService,
     private router: Router,
+    private route: ActivatedRoute,
     private layoutService: LayoutService,
     private translate: TranslateService,
     private campaignService: CampaignService,
@@ -113,8 +127,11 @@ export class SettingsComponent implements OnInit {
     // Page racine : on s'assure de ne pas heriter de la sidebar d'une
     // section precedente (cf. fix CampaignsComponent / LoreComponent).
     this.layoutService.hide();
+    this.tab = resolveTab(this.route.snapshot.queryParamMap.get('tab'), SETTINGS_TABS);
     this.remoteAccess.session().subscribe(session => {
       this.remoteDevice = session.remote;
+      // Depuis une tablette, les onglets de l'IA ne sont pas proposés.
+      this.tab = resolveTab(this.tab, this.tabs);
       if (!session.remote) this.loadSettings();
     });
     // Campagnes proposées pour un export ciblé (silencieux en cas d'échec).
@@ -124,10 +141,51 @@ export class SettingsComponent implements OnInit {
     });
   }
 
+  // --- Onglets --------------------------------------------------------------
+
+  get tabs(): SettingsTab[] {
+    return visibleTabs(this.remoteDevice);
+  }
+
+  selectTab(tab: SettingsTab): void {
+    this.tab = tab;
+    // Garde l'onglet dans l'URL, sans ajouter d'entrée à l'historique.
+    this.router.navigate([], {
+      relativeTo: this.route,
+      queryParams: { tab },
+      queryParamsHandling: 'merge',
+      replaceUrl: true
+    });
+  }
+
+  tabIcon(tab: SettingsTab): LucideIconData {
+    if (tab === 'ai') return Sparkles;
+    if (tab === 'imports') return FileText;
+    return tab === 'data' ? Database : SlidersHorizontal;
+  }
+
+  /** Une modification des réglages de l'IA ou des imports attend-elle d'être enregistrée ? */
+  get dirty(): boolean {
+    if (!this.settings) return false;
+    return JSON.stringify(this.settings) !== this.savedSnapshot
+      || [this.oneminApiKeyInput, this.openrouterApiKeyInput, this.mistralApiKeyInput, this.geminiApiKeyInput]
+        .some(key => key.trim().length > 0)
+      || this.clearApiKey || this.clearOpenrouterKey || this.clearMistralKey || this.clearGeminiKey;
+  }
+
+  /**
+   * La barre d'enregistrement est toujours là dans les onglets qu'elle enregistre ; ailleurs,
+   * elle n'apparaît que s'il reste quelque chose à enregistrer ou à dire.
+   */
+  get showSaveBar(): boolean {
+    return isSavedTab(this.tab) || this.dirty || !!this.successMessage || !!this.errorMessage;
+  }
+
   loadSettings(): void {
     this.settingsService.getSettings().subscribe({
       next: (s) => {
         this.settings = { ...s };
+        this.savedSnapshot = JSON.stringify(this.settings);
         this.refreshModels();
         this.fetchOllamaModelInfo();
       },
@@ -328,6 +386,7 @@ export class SettingsComponent implements OnInit {
     this.settingsService.updateSettings(patch).subscribe({
       next: (s) => {
         this.settings = { ...s };
+        this.savedSnapshot = JSON.stringify(this.settings);
         this.oneminApiKeyInput = '';
         this.clearApiKey = false;
         this.openrouterApiKeyInput = '';

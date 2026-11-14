@@ -50,6 +50,14 @@
   },
   "settings": {
     "title": "Settings",
+    "tabs": {
+      "label": "Settings sections",
+      "general": "General",
+      "ai": "AI",
+      "imports": "Imports and workshops",
+      "data": "Data"
+    },
+    "unsaved": "Unsaved changes",
     "data": {
       "title": "Data backup",
       "hint": "Export all your content (game systems, lores, campaigns + images) to a file, to back it up or move it to another instance. Importing <strong>adds</strong> the content without deleting what's already there.",
@@ -119,7 +127,7 @@
     "provider": "Provider",
     "embeddings": {
       "title": "Embeddings (RAG workshop)",
-      "hint": "Model used to <strong>index the workshops' PDF sources</strong> and search them. It is a <strong>separate</strong> model from the chat model above.",
+      "hint": "Model used to <strong>index the workshops' PDF sources</strong> and search them. It is a <strong>separate</strong> model from the chat model (<strong>AI</strong> tab).",
       "provider": "Embeddings provider",
       "providerOllama": "Ollama (local, free)",
       "providerMistral": "Mistral (cloud, EU)",

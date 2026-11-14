@@ -176,7 +176,7 @@
   display: flex;
   align-items: center;
   gap: 16px;
-  margin-bottom: 32px;
+  margin-bottom: 20px;
 
   h1 {
     margin: 0;
@@ -198,6 +198,67 @@
   font-size: 0.9rem;
 
   &:hover { background: rgba(255, 255, 255, 0.05); }
+}
+
+// --- Onglets (même dessin que l'édition d'un système de jeu) ----------------
+.settings-tabs {
+  display: flex;
+  gap: 0.25rem;
+  margin-bottom: 1.5rem;
+  border-bottom: 1px solid #1f2937;
+  overflow-x: auto;
+}
+
+.settings-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.65rem 1rem;
+  margin-bottom: -1px;
+  background: transparent;
+  border: none;
+  border-bottom: 2px solid transparent;
+  color: #9ca3af;
+  font-size: 0.95rem;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+
+  &:hover { color: #e5e7eb; }
+  &.active { color: white; border-bottom-color: #a78bfa; }
+  &:focus-visible { outline: 2px solid #a78bfa; outline-offset: -2px; }
+}
+
+// --- Barre d'enregistrement : collée en bas de la fenêtre, toujours à portée ---
+.save-bar {
+  position: sticky;
+  // La page a une marge basse (32px) dans laquelle le contenu continuerait de défiler sous
+  // la barre : on y descend la barre, et on rend la hauteur en marge interne.
+  bottom: -32px;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 0.9rem;
+  margin-top: 0.5rem;
+  margin-bottom: -32px;
+  padding: 0.85rem 0 calc(0.85rem + 32px);
+  background: #0a0a14;
+  border-top: 1px solid #1f2937;
+}
+
+.loading-hint { margin: 1.5rem 0; }
+
+.save-state {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 0.88rem;
+  color: #fbbf24;
+
+  &.save-ok { color: #a2e8b6; }
+  &.save-error { color: #ff9b9b; }
 }
 
 .card {
@@ -230,6 +291,7 @@
 
   input[type="text"],
   input[type="password"],
+  input[type="number"],
   select {
     padding: 9px 12px;
     background: rgba(0, 0, 0, 0.25);
@@ -245,7 +307,9 @@
   }
 }
 
-.radio-group { display: flex; gap: 24px; }
+.form-row input[type="number"] { max-width: 220px; }
+
+.radio-group { display: flex; flex-wrap: wrap; gap: 10px 24px; }
 .radio, .checkbox {
   display: inline-flex;
   align-items: center;
@@ -256,6 +320,7 @@
 
 .inline-select {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
   align-items: center;
 
