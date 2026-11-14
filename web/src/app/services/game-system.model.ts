@@ -47,7 +47,11 @@ export type RulesImportStreamEvent =
   | { type: 'status'; message: string }
   | { type: 'done'; sections: Record<string, string>; pageCount: number; ocrPageCount: number;
       /** Règles en deux langues : {fr|en → sections} ; langue d'origine du livre. */
-      sectionsByLanguage?: Record<string, Record<string, string>>; sourceLanguage?: string | null }
+      sectionsByLanguage?: Record<string, Record<string, string>>; sourceLanguage?: string | null;
+      /** Titres des sections que la traduction n'a pas pu traiter (texte d'origine gardé). */
+      untranslatedTitles?: string[];
+      /** Découpage du livre : « bookmarks » ou « headings » (sans IA), « ai », ou absent. */
+      splitMethod?: string | null }
   | { type: 'error'; message: string };
 
 /** Payload de creation/mise a jour (sans id). */

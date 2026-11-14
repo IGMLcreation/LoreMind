@@ -8,7 +8,7 @@ import {
   CampaignImportStreamEvent
 } from './campaign-import.model';
 import { LanguageService } from './language.service';
-import { parseSseStream, sseFetch } from '../shared/sse.util';
+import { parseSseStream, replaceNetworkError, sseFetch } from '../shared/sse.util';
 
 /**
  * Service HTTP pour l'import d'un PDF de campagne.
@@ -32,7 +32,8 @@ export class CampaignImportService {
         body: form
       },
       (body, subscriber) => this.consumeSse(body, subscriber)
-    );
+      // Connexion coupée : le navigateur ne donne qu'un texte brut (« Error in input stream »).
+    ).pipe(replaceNetworkError(() => this.translate.instant('services.importInterrupted')));
   }
 
   applyStructure(campaignId: string, proposal: CampaignImportProposal): Observable<CampaignImportApplyResult> {
@@ -68,7 +69,7 @@ export class CampaignImportService {
           const obj = JSON.parse(data);
           if (event === 'done') {
             terminated = true;
-            subscriber.next({ type: 'done', arcs: obj.arcs ?? [], npcs: obj.npcs ?? [] });
+            subscriber.next({ type: 'done', arcs: obj.arcs ?? [], npcs: obj.npcs ?? [], outcome: obj.outcome ?? null });
             subscriber.complete();
           } else {
             subscriber.next({ type: 'progress', ...obj });

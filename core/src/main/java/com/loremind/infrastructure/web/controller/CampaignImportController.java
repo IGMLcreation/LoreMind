@@ -6,6 +6,7 @@ import com.loremind.domain.campaigncontext.generation.CampaignImportProposal;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.task.TaskExecutor;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -31,22 +32,18 @@ public class CampaignImportController {
 
     private static final Logger log = LoggerFactory.getLogger(CampaignImportController.class);
 
-    /**
-     * Timeout SSE = durée TOTALE maximale de l'import (pas un timeout d'inactivité :
-     * les heartbeats ne le réarment pas). Un livre entier sur un modèle local peut
-     * largement dépasser 15 min → 60 min. La déconnexion du client reste détectée
-     * immédiatement par ailleurs (échec d'envoi → interruption de l'import).
-     */
-    private static final long IMPORT_SSE_TIMEOUT_MS = 60 * 60 * 1000L;
-
     private final CampaignImportService campaignImportService;
     private final TaskExecutor taskExecutor;
     private final ObjectMapper objectMapper;
+    /** Durée totale maximale d'un import (secondes), cf. {@link ImportDeadline}. */
+    private final long importMaxDurationSeconds;
 
     public CampaignImportController(
             CampaignImportService campaignImportService,
             @Qualifier("applicationTaskExecutor") TaskExecutor taskExecutor,
-            ObjectMapper objectMapper) {
+            ObjectMapper objectMapper,
+            @Value("${loremind.import.max-duration-seconds:14400}") long importMaxDurationSeconds) {
+        this.importMaxDurationSeconds = importMaxDurationSeconds;
         this.campaignImportService = campaignImportService;
         this.taskExecutor = taskExecutor;
         this.objectMapper = objectMapper;
@@ -58,7 +55,8 @@ public class CampaignImportController {
     public SseEmitter importStream(
             @PathVariable String campaignId,
             @RequestParam("file") MultipartFile file) throws IOException {
-        SseEmitter emitter = new SseEmitter(IMPORT_SSE_TIMEOUT_MS);
+        ImportDeadline deadline = new ImportDeadline(importMaxDurationSeconds);
+        SseEmitter emitter = new SseEmitter(deadline.emitterTimeoutMs());
         if (file == null || file.isEmpty()) {
             sendError(emitter, new AtomicBoolean(false), "Fichier PDF vide.");
             return emitter;
@@ -71,25 +69,35 @@ public class CampaignImportController {
         // amont (ClientGoneException remonte dans le doOnNext du WebClient →
         // annule la souscription → le Brain voit la coupure et stoppe le LLM).
         AtomicBoolean clientGone = new AtomicBoolean(false);
-        emitter.onTimeout(() -> {
-            // Timeout = durée totale dépassée, mais la connexion est encore vivante :
-            // on envoie une vraie erreur au navigateur AVANT de fermer (sinon le flux
-            // se termine en silence et l'UI reste figée sur la barre de progression).
-            sendError(emitter, clientGone,
-                    "L'import a dépassé la durée maximale autorisée et a été interrompu. "
-                            + "Réessayez avec un modèle plus rapide ou un PDF plus petit.");
-            clientGone.set(true);
-        });
+        // Dernier recours seulement (plus rien à envoyer : l'emitter est déjà terminé) :
+        // la durée maximale est vérifiée par `guard`, tant que le flux peut encore parler.
+        emitter.onTimeout(() -> clientGone.set(true));
         emitter.onError(e -> clientGone.set(true));
+        Runnable guard = () -> {
+            if (!clientGone.get() && deadline.expired()) {
+                log.warn("Import campagne (stream) interrompu : durée maximale dépassée.");
+                sendError(emitter, clientGone, deadline.message());
+                clientGone.set(true);
+            }
+        };
 
         taskExecutor.execute(() -> {
             try {
                 campaignImportService.importStructureStreaming(
                         bytes, filename,
-                        progress -> sendEvent(emitter, clientGone, "progress", progress),
-                        () -> sendHeartbeat(emitter, clientGone),
-                        status -> sendEvent(emitter, clientGone, "status",
-                                Map.of("message", status != null ? status : "")),
+                        progress -> {
+                            guard.run();
+                            sendEvent(emitter, clientGone, "progress", progress);
+                        },
+                        () -> {
+                            guard.run();
+                            sendHeartbeat(emitter, clientGone);
+                        },
+                        status -> {
+                            guard.run();
+                            sendEvent(emitter, clientGone, "status",
+                                    Map.of("message", status != null ? status : ""));
+                        },
                         proposal -> {
                             sendEvent(emitter, clientGone, "done", proposal);
                             emitter.complete();

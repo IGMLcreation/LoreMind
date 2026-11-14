@@ -8,7 +8,7 @@ import {
   SheetFieldProposal, SheetProposalRequest
 } from './game-system.model';
 import { LanguageService } from './language.service';
-import { parseSseStream, sseFetch } from '../shared/sse.util';
+import { parseSseStream, replaceNetworkError, sseFetch } from '../shared/sse.util';
 
 /**
  * Service HTTP pour les GameSystems (systèmes de JDR).
@@ -110,7 +110,8 @@ export class GameSystemService {
         body: form
       },
       (body, subscriber) => this.consumeImportSse(body, subscriber)
-    );
+      // Connexion coupée : le navigateur ne donne qu'un texte brut (« Error in input stream »).
+    ).pipe(replaceNetworkError(() => this.translate.instant('services.importInterrupted')));
   }
 
   /** Mappe les évènements SSE bruts vers les évènements d'import typés. */

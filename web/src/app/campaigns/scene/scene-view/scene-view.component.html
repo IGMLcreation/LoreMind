@@ -120,7 +120,8 @@
           <span class="view-section-icon">🔒</span>
           {{ 'sceneView.gmNotesSectionTitle' | translate }}
         </h2>
-        <p class="view-section-body">{{ scene.gmSecretNotes }}</p>
+        <!-- Markdown : une scène importée porte le texte du livre, avec ses sous-titres et ses tableaux. -->
+        <div class="view-md" [innerHTML]="scene.gmSecretNotes | markdown"></div>
       </section>
     }
     <!-- Pages Lore liées -->
@@ -154,7 +155,7 @@
                 }
               </header>
               @if (r.description?.trim()) {
-                <p class="room-readonly-desc">{{ r.description }}</p>
+                <div class="room-readonly-desc view-md" [innerHTML]="r.description | markdown"></div>
               }
               <div class="room-readonly-grid">
                 @if (r.enemies?.trim() || roomLinkedEnemies(r).length > 0) {

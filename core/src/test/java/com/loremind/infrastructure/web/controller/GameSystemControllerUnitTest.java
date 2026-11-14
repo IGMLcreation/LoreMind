@@ -35,7 +35,7 @@ class GameSystemControllerUnitTest {
     private final TaskExecutor inlineExecutor = Runnable::run;
     private final GameSystemController controller = new GameSystemController(
             service, mock(GameSystemMapper.class), mock(TemplateFieldMapper.class),
-            inlineExecutor, new ObjectMapper());
+            inlineExecutor, new ObjectMapper(), 3600);
 
     private static RulesImportProgress progress() {
         return new RulesImportProgress(1, 1, 0, 0, List.of());

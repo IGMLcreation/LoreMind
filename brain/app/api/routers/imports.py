@@ -128,6 +128,8 @@ async def import_campaign_stream(
 
     Évènements : `extracting`, `start` {page_count, ocr_page_count, total},
     `progress` {current, total, arc_count, chapter_count, scene_count},
+    `extracted` {arcs:[...], npcs:[], split_method} — campagne découpée d'après la structure
+    du livre, livrée avant les passes de l'IA (aides, traduction) —,
     `done` {arcs:[...], page_count, ocr_page_count}, `error` {message}.
     """
     content = await file.read()

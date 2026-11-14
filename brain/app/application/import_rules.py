@@ -25,9 +25,16 @@ from app.application.import_status import (
 )
 from app.application.llm_json import load_json_object, looks_like_truncated_json
 from app.application.llm_retry import generate_with_retry
+from app.application.pdf_structure import BOOKMARKS, NONE, StructureSplit, split_by_structure
 from app.application.prompts import import_rules as prompts
-from app.application.rules_translation import RulesTranslator, detect_language, other_languages, unique_titles
-from app.application.streaming import with_heartbeat
+from app.application.rules_translation import (
+    DEFAULT_CONCURRENCY,
+    RulesTranslator,
+    detect_language,
+    other_languages,
+    translate_sections,
+)
+from app.application.streaming import HEARTBEAT_INTERVAL_SECONDS, with_heartbeat
 from app.core.language import DEFAULT as _DEFAULT_LANG, language_name
 
 # Repli anti-troncature : si la SORTIE d'un morceau est coupée (le modèle ne peut
@@ -91,8 +98,20 @@ _ANCHORS_SCHEMA: dict = {
 }
 
 
+# Méthode de découpage annoncée à l'appelant quand c'est l'IA qui a découpé le livre.
+AI_SPLIT = "ai"
+# Nombre de titres de section annoncés d'un coup dans le flux d'avancement.
+_ANNOUNCED_TITLES = 40
+
 # Échantillon de texte utilisé pour détecter la langue du livre (début du PDF).
 _DETECT_CHARS = 20_000
+
+# Mode segmentation : clé interne du texte d'un morceau que le modèle n'a pas su découper
+# (aucun repère retrouvé, réponse illisible, appel en échec). Le texte original est entre
+# nos mains : il n'est JAMAIS abandonné — la fusion le place à la suite de la section
+# précédente (cf. _SectionMerger). Un petit modèle local perdait ainsi, sans rien dire,
+# 1 morceau sur 15 d'un livre de 29 pages (mesuré le 2026-11-13).
+UNSORTED = "\x00unsorted"
 
 class _SectionMerger:
     """Fusionne les sections issues des différents morceaux, ordre préservé.
@@ -102,15 +121,22 @@ class _SectionMerger:
     morceau — sert au flux de progression pour annoncer les sections trouvées.
     """
 
-    def __init__(self) -> None:
+    def __init__(self, unsorted_title: str = "") -> None:
+        """`unsorted_title` : titre donné au texte non découpé quand aucune section ne le
+        précède (premier morceau du livre)."""
         self._merged: dict[str, list[str]] = {}
         self._canonical_key: dict[str, str] = {}
+        self._last: str | None = None
+        self._unsorted_title = unsorted_title or prompts.CANONICAL_SECTIONS[0]
 
     def add(self, sections: dict[str, str]) -> list[str]:
         touched: list[str] = []
         for title, content in sections.items():
-            title = title.strip()
             content = (content or "").strip()
+            if title == UNSORTED:
+                # Texte non découpé : suite de la dernière section rencontrée.
+                title = self._last or self._unsorted_title
+            title = title.strip()
             if not title or not content:
                 continue
             key = title.lower()
@@ -120,6 +146,7 @@ class _SectionMerger:
             canonical = self._canonical_key[key]
             self._merged[canonical].append(content)
             touched.append(canonical)
+            self._last = canonical
         # Dé-duplication en préservant l'ordre d'apparition.
         seen: set[str] = set()
         return [t for t in touched if not (t in seen or seen.add(t))]
@@ -215,6 +242,9 @@ def _combine_sections(a: dict[str, str], b: dict[str, str]) -> dict[str, str]:
     out = dict(a)
     by_lower = {k.lower(): k for k in out}
     for title, content in b.items():
+        if title == UNSORTED and out:
+            # Texte non découpé de la seconde moitié : suite de ce qui le précède.
+            title = next(reversed(out))
         key = by_lower.get(title.lower())
         if key is not None:
             out[key] = f"{out[key]}\n\n{content}".strip()
@@ -233,6 +263,7 @@ class ImportRulesUseCase:
         extractor: PdfTextExtractor,
         chunk_target_tokens: int = CHUNK_TARGET_TOKENS,
         segment_only: bool = False,
+        structure_first: bool = False,
     ) -> None:
         """`segment_only=True` (modèles locaux) : le LLM ne renvoie que les
         frontières des sections (titre + premiers mots) et le texte original est
@@ -242,29 +273,45 @@ class ImportRulesUseCase:
         self._extractor = extractor
         self._chunk_target_tokens = chunk_target_tokens
         self._segment_only = segment_only
+        # `structure_first` : découper d'abord le livre par SA propre structure (signets du
+        # PDF, sinon titres repérés à leur taille), sans IA — instantané, fidèle, identique
+        # sur toutes les machines. L'IA ne sert plus qu'aux PDF sans structure.
+        self._structure_first = structure_first
+        # Intervalle des signaux de vie envoyés pendant la traduction (réglable pour les tests).
+        self._heartbeat_seconds = HEARTBEAT_INTERVAL_SECONDS
+        # Un modèle local traite les demandes l'une après l'autre : en envoyer plusieurs
+        # ne ferait qu'allonger leur attente (et déclencher le délai maximal d'un appel).
+        self._translation_concurrency = 1 if segment_only else DEFAULT_CONCURRENCY
 
     async def execute(self, pdf_bytes: bytes, language: str = _DEFAULT_LANG) -> RulesImportResult:
         """Variante non-streamée : traite tout puis renvoie le résultat complet."""
         doc = self._extractor.extract(pdf_bytes)
-        chunks = chunk_text(doc.full_text, self._chunk_target_tokens)
-        logger.info(
-            "Import règles : %s page(s) (%s via OCR), %s morceau(x) à traiter.",
-            doc.page_count, doc.ocr_page_count, len(chunks),
-        )
-        merger = _SectionMerger()
-        for i, chunk in enumerate(chunks):
-            merger.add(await self._map_chunk(chunk, index=i, total=len(chunks), language=language))
-        sections = merger.result()
+        structure = self._split_by_structure(doc, language)
+        if structure is not None:
+            sections = structure.sections
+        else:
+            chunks = chunk_text(doc.full_text, self._chunk_target_tokens)
+            logger.info(
+                "Import règles : %s page(s) (%s via OCR), %s morceau(x) à traiter.",
+                doc.page_count, doc.ocr_page_count, len(chunks),
+            )
+            merger = _SectionMerger()
+            for i, chunk in enumerate(chunks):
+                try:
+                    merger.add(await self._map_chunk(chunk, index=i, total=len(chunks), language=language))
+                except LLMProviderError:
+                    if not self._segment_only:
+                        raise
+                    # Segmentation : le texte du morceau est gardé même si l'appel échoue.
+                    merger.add({UNSORTED: chunk})
+            sections = merger.result()
         source = detect_language(doc.full_text[:_DETECT_CHARS], default=language)
         by_language = {source: sections}
-        translator = RulesTranslator(self._llm)
         for target in other_languages(source):
             try:
-                titles = unique_titles(await translator.translate_titles(list(sections), source, target))
-                by_language[target] = {
-                    titles.get(title, title): await translator.translate_content(content, source, target)
-                    for title, content in sections.items()
-                }
+                async for kind, payload in self._translate(sections, source, target):
+                    if kind == "result":
+                        by_language[target] = payload.sections
             except LLMProviderError as exc:
                 logger.warning("Traduction des règles (%s) impossible : %s", target, exc)
         return RulesImportResult(
@@ -288,92 +335,132 @@ class ImportRulesUseCase:
         yield {"type": "extracting"}
 
         doc = self._extractor.extract(pdf_bytes)
-        chunks = chunk_text(doc.full_text, self._chunk_target_tokens)
-        total = len(chunks)
-        logger.info(
-            "Import règles (stream) : %s page(s) (%s via OCR), %s morceau(x).",
-            doc.page_count, doc.ocr_page_count, total,
-        )
-        yield {
-            "type": "start",
-            "page_count": doc.page_count,
-            "ocr_page_count": doc.ocr_page_count,
-            "total": total,
-        }
-
-        merger = _SectionMerger()
+        structure = self._split_by_structure(doc, language)
+        split_method = structure.method if structure is not None else AI_SPLIT
         skipped = 0
-        last_error: str | None = None
-        # Canal de statut : les couches profondes (retry LLM, re-découpage) y
-        # publient des messages destinés à l'UI — cf. import_status.notify_status.
-        status_queue: asyncio.Queue = asyncio.Queue()
-        status_token = set_status_queue(status_queue)
-        try:
-            for i, chunk in enumerate(chunks):
-                # RÉSILIENCE : un morceau qui échoue est SAUTÉ, l'import continue.
-                # Abandon seulement si AUCUN morceau ne passe (cf. après la boucle).
-                # HEARTBEAT : on émet des keep-alive pendant l'appel LLM (long sur un
-                # provider lent) pour que le flux SSE ne soit jamais coupé par le Core.
-                new_titles: list[str] = []
-                try:
-                    sections: dict[str, str] | None = None
-                    async for kind, payload in with_heartbeat(
-                        self._map_chunk(chunk, index=i, total=total, language=language),
-                        status_queue=status_queue,
-                    ):
-                        if kind == "heartbeat":
-                            yield {"type": "heartbeat", "current": i + 1, "total": total}
-                        elif kind == "status":
-                            yield {"type": "status", "message": payload,
-                                   "current": i + 1, "total": total}
-                        else:
-                            sections = payload
-                    new_titles = merger.add(sections or {})
-                except LLMProviderError as exc:
-                    skipped += 1
-                    last_error = str(exc)
-                    logger.warning("Morceau %s/%s ignoré (échec LLM) : %s", i + 1, total, exc)
-                    yield {"type": "chunk_failed", "current": i + 1, "total": total,
-                           "message": str(exc)[:300]}
-                yield {
-                    "type": "progress",
-                    "current": i + 1,
-                    "total": total,
-                    "new_sections": new_titles,
-                    "skipped": skipped,
-                }
-        finally:
-            reset_status_queue(status_token)
+        if structure is not None:
+            # Le livre porte son propre découpage : on le suit, sans appeler l'IA.
+            sections = structure.sections
+            total = 1
+            yield {"type": "start", "page_count": doc.page_count,
+                   "ocr_page_count": doc.ocr_page_count, "total": 1}
+            origin = ("la table des matières du PDF" if structure.method == BOOKMARKS
+                      else "les titres du livre")
+            yield {"type": "status",
+                   "message": f"Découpage d'après {origin} : {len(sections)} sections, sans IA."}
+            yield {"type": "progress", "current": 1, "total": 1,
+                   "new_sections": list(sections)[:_ANNOUNCED_TITLES], "skipped": 0}
+        else:
+            chunks = chunk_text(doc.full_text, self._chunk_target_tokens)
+            total = len(chunks)
+            logger.info(
+                "Import règles (stream) : %s page(s) (%s via OCR), %s morceau(x).",
+                doc.page_count, doc.ocr_page_count, total,
+            )
+            yield {
+                "type": "start",
+                "page_count": doc.page_count,
+                "ocr_page_count": doc.ocr_page_count,
+                "total": total,
+            }
 
-        if total > 0 and skipped == total:
-            yield {"type": "error",
-                   "message": "Tous les morceaux ont échoué auprès du fournisseur IA. "
-                              f"Dernier message : {last_error or 'inconnu'}"}
-            return
+            merger = _SectionMerger()
+            skipped = 0
+            last_error: str | None = None
+            # Canal de statut : les couches profondes (retry LLM, re-découpage) y
+            # publient des messages destinés à l'UI — cf. import_status.notify_status.
+            status_queue: asyncio.Queue = asyncio.Queue()
+            status_token = set_status_queue(status_queue)
+            try:
+                for i, chunk in enumerate(chunks):
+                    # RÉSILIENCE : un morceau qui échoue est SAUTÉ, l'import continue.
+                    # Abandon seulement si AUCUN morceau ne passe (cf. après la boucle).
+                    # HEARTBEAT : on émet des keep-alive pendant l'appel LLM (long sur un
+                    # provider lent) pour que le flux SSE ne soit jamais coupé par le Core.
+                    new_titles: list[str] = []
+                    try:
+                        sections: dict[str, str] | None = None
+                        async for kind, payload in with_heartbeat(
+                            self._map_chunk(chunk, index=i, total=total, language=language),
+                            status_queue=status_queue,
+                        ):
+                            if kind == "heartbeat":
+                                yield {"type": "heartbeat", "current": i + 1, "total": total}
+                            elif kind == "status":
+                                yield {"type": "status", "message": payload,
+                                       "current": i + 1, "total": total}
+                            else:
+                                sections = payload
+                        new_titles = merger.add(sections or {})
+                    except LLMProviderError as exc:
+                        skipped += 1
+                        last_error = str(exc)
+                        logger.warning("Morceau %s/%s ignoré (échec LLM) : %s", i + 1, total, exc)
+                        yield {"type": "chunk_failed", "current": i + 1, "total": total,
+                               "message": str(exc)[:300]}
+                        if self._segment_only:
+                            # Segmentation : le texte original est là, on ne le perd pas. Si TOUS
+                            # les morceaux échouent, l'import reste une erreur (cf. plus bas).
+                            new_titles = merger.add({UNSORTED: chunk})
+                    yield {
+                        "type": "progress",
+                        "current": i + 1,
+                        "total": total,
+                        "new_sections": new_titles,
+                        "skipped": skipped,
+                    }
+            finally:
+                reset_status_queue(status_token)
 
-        sections = merger.result()
-        if total > 0 and not sections:
-            # Le texte a bien été extrait mais AUCUN morceau n'a produit de JSON
-            # exploitable (sorties coupées/illisibles). Sans ce signal, l'UI reçoit
-            # un `done` vide et l'utilisateur conclut à tort que le PDF est illisible.
-            yield {"type": "error",
-                   "message": "Le texte du PDF a été extrait, mais le modèle n'a produit "
-                              "aucune section exploitable (réponses JSON vides ou coupées). "
-                              "Réduisez la taille des morceaux d'import, augmentez la fenêtre "
-                              "de contexte (num_ctx) ou essayez un autre modèle."}
-            return
+            if total > 0 and skipped == total:
+                yield {"type": "error",
+                       "message": "Tous les morceaux ont échoué auprès du fournisseur IA. "
+                                  f"Dernier message : {last_error or 'inconnu'}"}
+                return
+
+            sections = merger.result()
+            if total > 0 and not sections:
+                # Le texte a bien été extrait mais AUCUN morceau n'a produit de JSON
+                # exploitable (sorties coupées/illisibles). Sans ce signal, l'UI reçoit
+                # un `done` vide et l'utilisateur conclut à tort que le PDF est illisible.
+                yield {"type": "error",
+                       "message": "Le texte du PDF a été extrait, mais le modèle n'a produit "
+                                  "aucune section exploitable (réponses JSON vides ou coupées). "
+                                  "Réduisez la taille des morceaux d'import, augmentez la fenêtre "
+                                  "de contexte (num_ctx) ou essayez un autre modèle."}
+                return
 
         # Règles en deux langues : l'extraction est fidèle au livre ; on traduit vers l'autre
         # langue de l'application. Un échec de traduction n'annule pas l'import.
         source = detect_language(doc.full_text[:_DETECT_CHARS], default=language)
+        # L'extraction est livrée AVANT la traduction : si le flux s'interrompt pendant la
+        # traduction (longue), le Core a déjà de quoi proposer les règles dans leur langue.
+        yield {
+            "type": "extracted",
+            "sections": sections,
+            "split_method": split_method,
+            "source_language": source,
+            "page_count": doc.page_count,
+            "ocr_page_count": doc.ocr_page_count,
+            "skipped": skipped,
+        }
         by_language: dict[str, dict[str, str]] = {source: sections}
+        untranslated: list[str] = []
         for target in other_languages(source):
             try:
-                async for ev in self._translate_events(sections, source, target):
-                    if ev["type"] == "_translated":
-                        by_language[target] = ev["sections"]
+                async for kind, payload in self._translate(sections, source, target):
+                    if kind == "heartbeat":
+                        yield {"type": "heartbeat", "current": total, "total": total}
+                    elif kind == "status":
+                        yield {"type": "status", "message": payload}
                     else:
-                        yield ev
+                        by_language[target] = payload.sections
+                        untranslated = payload.untranslated
+                        if untranslated:
+                            yield {"type": "status",
+                                   "message": f"Traduction ({language_name(target)}) incomplète : "
+                                              f"{len(untranslated)} section(s) sur {len(sections)} "
+                                              "gardent le texte d'origine."}
             except LLMProviderError as exc:
                 logger.warning("Traduction des règles (%s) impossible : %s", target, exc)
                 yield {"type": "status",
@@ -384,35 +471,32 @@ class ImportRulesUseCase:
             "sections": sections,
             "sections_by_language": by_language,
             "source_language": source,
+            "split_method": split_method,
+            "untranslated": untranslated,
             "page_count": doc.page_count,
             "ocr_page_count": doc.ocr_page_count,
             "skipped": skipped,
         }
 
-    async def _translate_events(self, sections: dict[str, str], source: str, target: str):
-        """Évènements d'avancement de la traduction ; le dernier est
-        {"type": "_translated", "sections": {...}} (consommé par `stream`, jamais relayé)."""
-        translator = RulesTranslator(self._llm)
-        titles = list(sections)
-        total = len(titles)
-        label = language_name(target)
-        yield {"type": "status", "message": f"Traduction ({label}) des titres…", "current": 0, "total": total}
-        mapping: dict[str, str] = {}
-        async for kind, payload in with_heartbeat(translator.translate_titles(titles, source, target)):
-            if kind == "heartbeat":
-                yield {"type": "heartbeat", "current": 0, "total": total}
-            elif kind == "result":
-                mapping = unique_titles(payload)
-        out: dict[str, str] = {}
-        for i, title in enumerate(titles):
-            yield {"type": "status", "message": f"Traduction ({label}) : {i + 1}/{total} — {title}",
-                   "current": i + 1, "total": total}
-            async for kind, payload in with_heartbeat(translator.translate_content(sections[title], source, target)):
-                if kind == "heartbeat":
-                    yield {"type": "heartbeat", "current": i + 1, "total": total}
-                elif kind == "result":
-                    out[mapping.get(title, title)] = payload
-        yield {"type": "_translated", "sections": out}
+    def _split_by_structure(self, doc, language: str) -> StructureSplit | None:
+        """Découpage par la structure du PDF, ou None s'il faut passer par l'IA (réglage
+        coupé, extracteur sans lignes, PDF sans signets ni titres repérables)."""
+        if not self._structure_first:
+            return None
+        split = split_by_structure(
+            doc, preamble_title="Front matter" if language == "en" else "Préambule")
+        if split.method == NONE:
+            logger.info("Import règles : pas de structure exploitable dans ce PDF — découpage par l'IA.")
+            return None
+        logger.info("Import règles : %s page(s), découpage par la structure du PDF (%s) : %s sections, "
+                    "%s titres, sans IA.", doc.page_count, split.method, len(split.sections), split.heading_count)
+        return split
+
+    def _translate(self, sections: dict[str, str], source: str, target: str):
+        """Traduction des sections vers `target` (cf. rules_translation.translate_sections)."""
+        return translate_sections(RulesTranslator(self._llm), sections, source, target,
+                                  concurrency=self._translation_concurrency,
+                                  heartbeat_seconds=self._heartbeat_seconds)
 
     # --- MAP : un morceau → sections -----------------------------------------
 
@@ -479,6 +563,15 @@ class ImportRulesUseCase:
         if truncated:
             logger.warning(
                 "Morceau %s : sortie tronquée, profondeur max atteinte — partiel conservé.", index)
+        if self._segment_only and not sections and text.strip():
+            # Aucun repère exploitable : le texte suit la section précédente au lieu de disparaître.
+            logger.warning(
+                "Morceau %s : aucune section repérée par le modèle — texte gardé à la suite de "
+                "la section précédente (%s caractères).", index, len(text))
+            notify_status(
+                f"Le modèle n'a pas su découper le morceau {index + 1} : son texte est gardé "
+                "à la suite de la section précédente.")
+            return {UNSORTED: text}
         return sections
 
     @staticmethod

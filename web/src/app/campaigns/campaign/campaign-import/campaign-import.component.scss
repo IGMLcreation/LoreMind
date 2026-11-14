@@ -114,6 +114,17 @@
 // --- Revue (arbre) ----------------------------------------------------------
 .review-summary { margin: 0 0 1rem; color: #d1d5db; font-size: 0.9rem; strong { color: #fff; } em { color: #9ca3af; font-style: italic; } }
 
+.import-note {
+  margin: -0.4rem 0 1rem;
+  padding: 0.55rem 0.8rem;
+  background: rgba(108, 99, 255, 0.12);
+  border: 1px solid rgba(108, 99, 255, 0.35);
+  border-radius: 8px;
+  color: #c4b5fd;
+  font-size: 0.85rem;
+  line-height: 1.4;
+}
+
 // Nœuds déjà présents dans la campagne : grisés, lecture seule.
 .existing-node {
   opacity: 0.6;
@@ -283,7 +294,7 @@
 
 .room-row {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: 0.35rem;
 }
 
@@ -300,6 +311,13 @@
 
 .room-name { flex: 0 0 22%; }
 .room-field { flex: 1; min-width: 0; }
+.room-desc {
+  flex: 2;
+  font-family: inherit;
+  line-height: 1.35;
+  min-height: 1.75rem;
+  resize: vertical;
+}
 
 .scene-fields {
   flex: 1;

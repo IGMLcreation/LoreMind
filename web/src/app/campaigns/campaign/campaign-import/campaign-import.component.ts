@@ -16,6 +16,7 @@ import { CampaignSidebarService } from '../../../services/campaign-sidebar.servi
 import { PageTitleService } from '../../../services/page-title.service';
 import { ArcKind, ArcProposal, ChapterProposal, NpcProposal, SceneProposal } from '../../../services/campaign-import.model';
 import { CampaignImportProposal } from '../../../services/campaign-import.model';
+import { importOutcomeNotes } from './campaign-import-notes.util';
 import { loadCampaignTreeData, CampaignTreeData } from '../../campaign-tree.helper';
 import { of } from 'rxjs';
 import { catchError } from 'rxjs/operators';
@@ -97,6 +98,8 @@ export class CampaignImportComponent implements OnInit {
   importStatus: string | null = null;
   importCounts: { arcs: number; chapters: number; scenes: number; npcs: number } | null = null;
   importError: string | null = null;
+  /** Ce qu'il faut savoir sur l'import, affiché au-dessus de l'arbre (découpage, traduction…). */
+  importNotes: string[] = [];
   /** Vrai une fois la proposition reçue (on affiche l'arbre éditable). */
   reviewing = false;
 
@@ -161,6 +164,7 @@ export class CampaignImportComponent implements OnInit {
     this.importProgress = null;
     this.importStatus = null;
     this.importCounts = null;
+    this.importNotes = [];
     this.tree = [];
 
     this.service.importStructureStream(this.campaignId, file).subscribe({
@@ -192,6 +196,7 @@ export class CampaignImportComponent implements OnInit {
           } else {
             this.tree = this.buildMergedTree(ev.arcs ?? []);
             this.npcs = this.buildNpcNodes(ev.npcs ?? []);
+            this.importNotes = importOutcomeNotes(ev.outcome).map(note => this.translate.instant(note.key, note.params));
             this.reviewing = true;
           }
         }

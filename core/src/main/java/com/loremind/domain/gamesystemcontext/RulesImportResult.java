@@ -1,5 +1,6 @@
 package com.loremind.domain.gamesystemcontext;
 
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -20,10 +21,27 @@ public record RulesImportResult(
         /** Règles en deux langues : {code langue → sections} (« fr », « en »). */
         Map<String, Map<String, String>> sectionsByLanguage,
         /** Langue d'origine du livre (extraction fidèle) ; l'autre version est traduite. */
-        String sourceLanguage) {
+        String sourceLanguage,
+        /**
+         * Titres (d'origine) des sections que la traduction n'a pas pu traiter : elles figurent
+         * dans la version traduite avec leur titre et leur texte d'origine.
+         */
+        List<String> untranslatedTitles,
+        /**
+         * Comment le livre a été découpé en sections : « bookmarks » (signets du PDF),
+         * « headings » (titres repérés à leur taille) — les deux sans IA — ou « ai ».
+         * {@code null} quand le Brain ne le dit pas.
+         */
+        String splitMethod) {
 
     /** Résultat dans une seule langue (Brain antérieur, ou traduction indisponible). */
     public RulesImportResult(Map<String, String> sections, int pageCount, int ocrPageCount) {
         this(sections, pageCount, ocrPageCount, Map.of(), null);
+    }
+
+    /** Résultat dont toutes les sections fournies sont traduites. */
+    public RulesImportResult(Map<String, String> sections, int pageCount, int ocrPageCount,
+                             Map<String, Map<String, String>> sectionsByLanguage, String sourceLanguage) {
+        this(sections, pageCount, ocrPageCount, sectionsByLanguage, sourceLanguage, List.of(), null);
     }
 }

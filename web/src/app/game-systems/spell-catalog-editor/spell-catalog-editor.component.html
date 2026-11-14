@@ -68,6 +68,13 @@
       </span>
       @if (spells.length > 1) {
         <span class="spell-status-actions">
+          @if (harmonizable > 0) {
+            <button type="button" class="link-button" (click)="harmonize()"
+              [title]="'spellCatalog.harmonizeTitle' | translate">
+              <lucide-icon [img]="WandSparkles" [size]="13"></lucide-icon>
+              {{ 'spellCatalog.harmonize' | translate:{ count: harmonizable } }}
+            </button>
+          }
           <button type="button" class="link-button" (click)="sort()" [title]="'spellCatalog.sortTitle' | translate">
             <lucide-icon [img]="ArrowDownNarrowWide" [size]="13"></lucide-icon>
             {{ 'spellCatalog.sort' | translate }}
@@ -78,6 +85,9 @@
         </span>
       }
     </div>
+  }
+  @if (harmonized !== null) {
+    <p class="spell-note" role="status">{{ 'spellCatalog.harmonized' | translate:{ count: harmonized } }}</p>
   }
 
   <div class="spell-list">

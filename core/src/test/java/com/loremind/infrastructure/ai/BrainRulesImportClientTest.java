@@ -370,6 +370,90 @@ class BrainRulesImportClientTest {
         assertEquals(java.util.Map.of("Combat", "d20"), c.done.get().sectionsByLanguage().get("fr"));
     }
 
+    // --- Règles extraites conservées si la traduction échoue ------------------
+
+    @Test
+    void streaming_carriesHowTheBookWasSplit() {
+        String sse = "event:extracted" + NL + "data:{" + Q + "sections" + Q + ":{" + Q + "Combat" + Q + ":" + Q + "d20" + Q + "},"
+                + Q + "source_language" + Q + ":" + Q + "en" + Q + "," + Q + "split_method" + Q + ":" + Q + "bookmarks" + Q + "}" + NL + NL
+                + "event:error" + NL + "data:{" + Q + "message" + Q + ":" + Q + "traduction KO" + Q + "}" + NL + NL;
+        Collector rescued = new Collector();
+        runStreaming(sse, rescued);
+        // Règles livrées sans traduction : la méthode de découpage est celle de l'extraction.
+        assertEquals("bookmarks", rescued.done.get().splitMethod());
+
+        String done = "event:done" + NL + "data:{" + Q + "sections" + Q + ":{" + Q + "Combat" + Q + ":" + Q + "d20" + Q + "},"
+                + Q + "page_count" + Q + ":2," + Q + "ocr_page_count" + Q + ":0," + Q + "split_method" + Q + ":" + Q + "headings" + Q + "}" + NL + NL;
+        Collector finished = new Collector();
+        runStreaming(done, finished);
+        assertEquals("headings", finished.done.get().splitMethod());
+
+        // Brain antérieur : le champ est absent.
+        Collector old = new Collector();
+        runStreaming("event:done" + NL + "data:{" + Q + "sections" + Q + ":{}," + Q + "page_count" + Q + ":0," + Q + "ocr_page_count" + Q + ":0}" + NL + NL, old);
+        assertNull(old.done.get().splitMethod());
+    }
+
+    private static final String NL = String.valueOf((char) 10);
+    private static final String Q = String.valueOf((char) 34);
+
+    private static final String EXTRACTED = "event:extracted\ndata:{\"sections\":{\"Combat\":\"d20 roll\"},"
+            + "\"source_language\":\"en\",\"page_count\":29,\"ocr_page_count\":2}\n\n";
+
+    @Test
+    void streaming_brainErrorAfterExtraction_deliversTheRulesInTheirOwnLanguage() {
+        Collector c = new Collector();
+        runStreaming(EXTRACTED + "event:error\ndata:{\"message\":\"traduction KO\"}\n\n", c);
+
+        assertNull(c.error.get());
+        assertNotNull(c.done.get());
+        assertEquals(Map.of("Combat", "d20 roll"), c.done.get().sections());
+        assertEquals(29, c.done.get().pageCount());
+        assertEquals(2, c.done.get().ocrPageCount());
+        assertEquals("en", c.done.get().sourceLanguage());
+        // Seule la langue du livre est fournie : l'autre onglet reste vide.
+        assertEquals(Map.of("en", Map.of("Combat", "d20 roll")), c.done.get().sectionsByLanguage());
+        assertTrue(c.done.get().untranslatedTitles().isEmpty());
+    }
+
+    @Test
+    void streaming_streamCutAfterExtraction_deliversTheRulesInTheirOwnLanguage() {
+        // Flux coupé pendant la traduction (ni done ni error) : les règles ne sont pas perdues.
+        Collector c = new Collector();
+        runStreaming(EXTRACTED + "event:heartbeat\ndata:{}\n\n", c);
+
+        assertNull(c.error.get());
+        assertNotNull(c.done.get());
+        assertEquals(Map.of("Combat", "d20 roll"), c.done.get().sections());
+    }
+
+    @Test
+    void streaming_emptyExtraction_isNotARescue() {
+        String sse = "event:extracted\ndata:{\"sections\":{},\"source_language\":\"en\"}\n\n"
+                + "event:error\ndata:{\"message\":\"rien d'exploitable\"}\n\n";
+        Collector c = new Collector();
+        runStreaming(sse, c);
+
+        assertNull(c.done.get());
+        assertNotNull(c.error.get());
+        assertTrue(c.error.get().getMessage().contains("rien d'exploitable"));
+    }
+
+    @Test
+    void streaming_done_replacesTheExtractionAndListsTheUntranslatedSections() {
+        String sse = EXTRACTED + "event:done\ndata:{\"sections\":{\"Combat\":\"d20 roll\",\"Magic\":\"spells\"},"
+                + "\"page_count\":29,\"ocr_page_count\":2,\"source_language\":\"en\","
+                + "\"sections_by_language\":{\"en\":{\"Combat\":\"d20 roll\",\"Magic\":\"spells\"},"
+                + "\"fr\":{\"Combat\":\"jet de d20\",\"Magic\":\"spells\"}},\"untranslated\":[\"Magic\"]}\n\n";
+        Collector c = new Collector();
+        runStreaming(sse, c);
+
+        assertNull(c.error.get());
+        assertEquals(2, c.done.get().sections().size());
+        assertEquals(List.of("Magic"), c.done.get().untranslatedTitles());
+        assertEquals("spells", c.done.get().sectionsByLanguage().get("fr").get("Magic"));
+    }
+
     /**
      * Livre entier en deux langues : l'évènement {@code done} dépasse largement les 256 Ko
      * par défaut de WebClient. Vrai serveur HTTP local (une ExchangeFunction simulée ne

@@ -17,13 +17,15 @@ et le diagnostic le signale (used_ocr reste False, texte vide).
 from __future__ import annotations
 
 import logging
+import re
 
 import pymupdf as fitz  # PyMuPDF — on importe par le nom canonique `pymupdf`
 # (et NON `import fitz`) pour éviter la collision avec le faux paquet PyPI "fitz"
 # qui échoue sur `from frontend import *`.
 
-from app.domain.models import ExtractedDocument, ExtractedPage, TocEntry
+from app.domain.models import ExtractedDocument, ExtractedPage, TextLine, TocEntry
 from app.domain.ports import PdfExtractionError
+from app.infrastructure.pdf_layout import CELL_SEPARATOR, LayoutBlock, LayoutLine, place_lines, split_cells
 
 logger = logging.getLogger(__name__)
 
@@ -39,6 +41,15 @@ _OCR_DPI = 300
 # des termes anglais résiduels). Doivent être installées dans l'image Docker
 # (tesseract-ocr-fra, tesseract-ocr-eng).
 _OCR_LANGS = "fra+eng"
+
+
+# Caractères de contrôle laissés par certaines mises en page (tabulations, retours arrière…).
+_CONTROL_CHARS = re.compile(r"[\x00-\x1f\x7f]+")
+
+
+def _clean(text: str) -> str:
+    """Texte d'une ligne sans caractères de contrôle ni espaces en trop."""
+    return " ".join(_CONTROL_CHARS.sub(" ", text).split())
 
 
 class PyMuPdfTextExtractor:
@@ -73,6 +84,7 @@ class PyMuPdfTextExtractor:
 
         pages: list[ExtractedPage] = []
         toc: list[TocEntry] = []
+        lines: list[TextLine] = []
         try:
             # Bookmarks/outline du PDF : structure officielle du livre, gratuite
             # (pas d'appel LLM). Sert de squelette de référence aux imports.
@@ -93,10 +105,61 @@ class PyMuPdfTextExtractor:
                         text = ocr_text.strip()
                         used_ocr = True
                 pages.append(ExtractedPage(index=index, text=text, used_ocr=used_ocr))
+                lines.extend(self._ocr_lines(index, text) if used_ocr else self._page_lines(index, page))
         finally:
             doc.close()
 
-        return ExtractedDocument(pages=pages, toc=toc)
+        return ExtractedDocument(pages=pages, toc=toc, lines=lines)
+
+    @staticmethod
+    def _page_lines(index: int, page: "fitz.Page") -> list[TextLine]:
+        """Lignes d'une page à couche texte, avec leur taille de caractères dominante.
+
+        Best-effort : une page dont la mise en page ne se lit pas ne rend aucune ligne,
+        sans faire échouer l'extraction."""
+        out: list[TextLine] = []
+        try:
+            blocks = page.get_text("dict").get("blocks", [])
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("Lecture de la mise en page impossible (page %s) : %s", index + 1, exc)
+            return out
+        layout: list[LayoutBlock] = []
+        for block in blocks:
+            lines: list[LayoutLine] = []
+            for line in block.get("lines", []):
+                spans = [s for s in line.get("spans", []) if _clean(str(s.get("text", "")))]
+                if not spans:
+                    continue
+                dominant = max(spans, key=lambda s: len(s["text"]))
+                # Arrondi au demi-point : deux lignes d'un même style ont la même taille.
+                size = round(float(dominant.get("size", 0)) * 2) / 2
+                x0, y0, x1, y1 = line.get("bbox", block.get("bbox", (0, 0, 0, 0)))
+                # Un grand blanc dans la ligne sépare deux cellules d'un tableau.
+                cells = split_cells(
+                    [(s["bbox"][0], s["bbox"][2], _CONTROL_CHARS.sub(" ", str(s.get("text", ""))).replace("|", "/"))
+                     for s in line["spans"] if "bbox" in s], size)
+                if not cells:
+                    continue
+                lines.append(LayoutLine(x0, y0, x1, y1, CELL_SEPARATOR.join(cells), size, len(cells)))
+            if lines:
+                bx0, by0, bx1, by1 = block.get("bbox", (0, 0, 0, 0))
+                layout.append(LayoutBlock(bx0, by0, bx1, by1, lines))
+        # Ordre de lecture par colonnes et rangées de tableau réunies : cf. pdf_layout.
+        for placed in place_lines(layout, float(page.rect.width), float(page.rect.height)):
+            out.append(TextLine(index, placed.block, placed.text, placed.size, placed.edge, placed.cells))
+        return out
+
+    @staticmethod
+    def _ocr_lines(index: int, text: str) -> list[TextLine]:
+        """Lignes d'une page passée à l'OCR : taille inconnue (0), un bloc par paragraphe."""
+        out: list[TextLine] = []
+        block_no = 0
+        for raw in text.split("\n"):
+            if not raw.strip():
+                block_no += 1
+                continue
+            out.append(TextLine(index, block_no, raw.strip(), 0.0))
+        return out
 
     @staticmethod
     def _ocr_page(page: "fitz.Page") -> str:

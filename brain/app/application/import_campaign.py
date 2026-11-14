@@ -12,7 +12,10 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import re
+import unicodedata
 
+from app.application.campaign_structure import all_scenes, campaign_from_outline, counts, played_scenes
 from app.application.chunking import chunk_text, split_in_half
 from app.application.import_status import (
     notify_status,
@@ -21,8 +24,17 @@ from app.application.import_status import (
 )
 from app.application.llm_json import load_json_object, looks_like_truncated_json
 from app.application.llm_retry import generate_with_retry
+from app.application.pdf_structure import BOOKMARKS, NONE, book_outline
 from app.application.prompts import import_campaign as prompts
-from app.application.streaming import with_heartbeat
+from app.application.rules_translation import (
+    DEFAULT_CONCURRENCY,
+    LANGUAGES,
+    RulesTranslator,
+    detect_language,
+    translate_sections,
+)
+from app.application.streaming import HEARTBEAT_INTERVAL_SECONDS, with_heartbeat
+from app.core.language import language_name
 
 # Repli anti-troncature : si la sortie d'un morceau est coupée, on le retraite en
 # 2 moitiés. Borné en profondeur (3 niveaux => jusqu'à 8 sous-blocs).
@@ -52,6 +64,35 @@ _TEMPERATURE = 0.1
 # d'un coup et le structure de façon cohérente (1 scène par lieu) au lieu de le
 # fragmenter en dizaines de scènes. Adapté aux providers à grand contexte (1min.ai).
 _CHUNK_TARGET_TOKENS = 10000
+# Import par la structure du livre : conversion approchée tokens → caractères pour la taille
+# d'un lot d'aides, nombre de scènes par lot, longueur d'un synopsis, durée accordée aux aides.
+_CHARS_PER_TOKEN = 3
+_MAX_SCENES_PER_BATCH = 12
+_MAX_SYNOPSIS_CHARS = 400
+_ROOM_LIST_CHARS = 600
+AIDS_BUDGET_SECONDS = 30 * 60
+# Durée accordée à la traduction d'une campagne. Plus longue que pour des règles : un livre de
+# 200 pages compte des centaines de textes (50 minutes mesurées avec un petit modèle local sur
+# une carte rapide), et une campagne à moitié traduite sert peu. Reste sous la durée maximale
+# d'un import côté Core (4 heures).
+TRANSLATION_BUDGET_SECONDS = 3 * 60 * 60
+# Échantillon de texte utilisé pour reconnaître la langue du livre.
+_DETECT_CHARS = 20_000
+# Réponse attendue pour les aides : un synopsis par scène (repérée par son numéro), des PNJ.
+_AIDS_SCHEMA: dict = {
+    "type": "object",
+    "properties": {
+        "scenes": {"type": "array", "items": {
+            "type": "object",
+            "properties": {"n": {"type": "integer"}, "synopsis": {"type": "string"}},
+            "required": ["n", "synopsis"]}},
+        "npcs": {"type": "array", "items": {
+            "type": "object",
+            "properties": {"name": {"type": "string"}, "description": {"type": "string"}},
+            "required": ["name"]}},
+    },
+    "required": ["scenes"],
+}
 
 # Schéma de l'arbre attendu, passé aux providers à sorties structurées (Ollama
 # contraint la grammaire : un modèle local ne PEUT plus produire de clés
@@ -352,10 +393,21 @@ class ImportCampaignUseCase:
         extractor: PdfTextExtractor,
         chunk_target_tokens: int = _CHUNK_TARGET_TOKENS,
         map_concurrency: int = 1,
+        structure_first: bool = False,
     ) -> None:
         self._llm = llm
         self._extractor = extractor
         self._chunk_target_tokens = chunk_target_tokens
+        # `structure_first` : ranger d'abord le livre d'après SA structure (signets du PDF,
+        # sinon titres repérés), sans IA. Le texte des scènes est alors celui du livre, mot
+        # pour mot ; l'IA n'écrit que des aides (synopsis, fiches de PNJ) et la traduction.
+        self._structure_first = structure_first
+        # Taille (caractères) d'un lot de scènes confié à l'IA pour ses aides.
+        self._aid_batch_chars = max(4_000, chunk_target_tokens * _CHARS_PER_TOKEN)
+        self._translation_concurrency = DEFAULT_CONCURRENCY if map_concurrency > 1 else 1
+        self._heartbeat_seconds = HEARTBEAT_INTERVAL_SECONDS
+        self._aids_budget_seconds = AIDS_BUDGET_SECONDS
+        self._translation_budget_seconds = TRANSLATION_BUDGET_SECONDS
         # Appels MAP par VAGUES de cette taille : l'ordre narratif est préservé
         # (fusion vague par vague, dans l'ordre du livre) mais le mur d'attente
         # des appels LLM est divisé d'autant. 1 = comportement séquentiel.
@@ -364,6 +416,19 @@ class ImportCampaignUseCase:
     async def execute(self, pdf_bytes: bytes, language: str = "fr") -> CampaignImportResult:
         """Variante non-streamée : traite tout puis renvoie l'arbre complet."""
         doc = self._extractor.extract(pdf_bytes)
+        structured = self._structure(doc, language)
+        if structured is not None:
+            arcs, method = structured
+            done: dict = {}
+            async for event in self._structured_stream(doc, arcs, method, language):
+                if event["type"] == "done":
+                    done = event
+            return CampaignImportResult(
+                arcs=_arcs_from_dicts(done.get("arcs", [])),
+                page_count=doc.page_count,
+                ocr_page_count=doc.ocr_page_count,
+                npcs=[NpcImportProposal(n["name"], n["description"]) for n in done.get("npcs", [])],
+            )
         chunks = chunk_text(doc.full_text, self._chunk_target_tokens)
         toc_block = _format_toc(doc.toc)
         merger = _TreeMerger()
@@ -397,6 +462,12 @@ class ImportCampaignUseCase:
         yield {"type": "extracting"}
 
         doc = self._extractor.extract(pdf_bytes)
+        structured = self._structure(doc, language)
+        if structured is not None:
+            arcs, method = structured
+            async for event in self._structured_stream(doc, arcs, method, language):
+                yield event
+            return
         chunks = chunk_text(doc.full_text, self._chunk_target_tokens)
         toc_block = _format_toc(doc.toc)
         total = len(chunks)
@@ -511,6 +582,147 @@ class ImportCampaignUseCase:
             }
         finally:
             reset_status_queue(status_token)
+
+    # --- Import par la structure du livre ------------------------------------
+
+    def _structure(self, doc, language: str) -> tuple[list[dict], str] | None:
+        """Arbre de la campagne tiré de la structure du PDF, ou None s'il faut passer par
+        l'IA (réglage coupé, PDF sans signets ni titres repérables, livre sans matière)."""
+        if not self._structure_first:
+            return None
+        outline = book_outline(doc)
+        if outline.method == NONE:
+            logger.info("Import campagne : pas de structure exploitable dans ce PDF — découpage par l'IA.")
+            return None
+        arcs = campaign_from_outline(
+            outline, default_arc=prompts.default_arc_name(language),
+            overview_title=prompts.overview_title(language),
+            appendix_arc=prompts.appendix_arc_name(language))
+        if not arcs:
+            return None
+        return arcs, outline.method
+
+    async def _structured_stream(self, doc, arcs: list[dict], method: str, language: str):
+        """Campagne découpée par la structure du livre : le texte est déjà là. Deux passes de
+        l'IA, toutes deux facultatives — un échec ne retire rien au texte : les AIDES (synopsis
+        de chaque scène, fiches des PNJ nommés), puis la TRADUCTION si le livre n'est pas dans
+        la langue de l'interface."""
+        scenes = all_scenes(arcs)
+        arc_count, chapter_count, scene_count, room_count = counts(arcs)
+        # Les annexes (bestiaire, objets) ne reçoivent pas d'aides : leur synopsis est la liste
+        # de ce qu'elles contiennent, et un profil de créature n'est pas un PNJ.
+        batches = _aid_batches(played_scenes(arcs), self._aid_batch_chars)
+        total = max(1, len(batches))
+        logger.info("Import campagne : %s page(s), découpage par la structure du PDF (%s) : %s arc(s), "
+                    "%s aventure(s), %s scène(s), %s salle(s), sans IA ; %s lot(s) d'aides.",
+                    doc.page_count, method, arc_count, chapter_count, scene_count, room_count, len(batches))
+        yield {"type": "start", "page_count": doc.page_count, "ocr_page_count": doc.ocr_page_count, "total": total}
+        origin = "la table des matières du PDF" if method == BOOKMARKS else "les titres du livre"
+
+        def progress(current: int, npc_count: int, skipped: int) -> dict:
+            return {"type": "progress", "current": current, "total": total, "arc_count": arc_count,
+                    "chapter_count": chapter_count, "scene_count": scene_count,
+                    "npc_count": npc_count, "skipped": skipped}
+
+        # L'avancement d'abord : à l'écran, il efface le message d'état en cours.
+        yield progress(0, 0, 0)
+        yield {"type": "status",
+               "message": f"Découpage d'après {origin} : {chapter_count} aventure(s), "
+                          f"{scene_count} scène(s), sans IA."}
+
+        # L'arbre est livré AVANT les passes de l'IA : si le flux s'interrompt ensuite, le Core
+        # a déjà la campagne, avec le texte du livre.
+        yield {"type": "extracted", "arcs": arcs, "npcs": [], "page_count": doc.page_count,
+               "ocr_page_count": doc.ocr_page_count, "split_method": method}
+
+        # --- Aides : synopsis des scènes et fiches de PNJ --------------------------------
+        npcs: dict[str, dict] = {}
+        skipped = 0
+        loop = asyncio.get_running_loop()
+        deadline = loop.time() + self._aids_budget_seconds
+        for index, batch in enumerate(batches):
+            if loop.time() >= deadline:
+                yield {"type": "status",
+                       "message": "Temps imparti aux aides de l'IA dépassé : les scènes restantes "
+                                  "gardent le début de leur texte en guise de synopsis."}
+                break
+            yield {"type": "status",
+                   "message": f"Texte du livre repris tel quel ({scene_count} scène(s)). L'IA rédige les "
+                              f"synopsis et relève les PNJ : lot {index + 1}/{total}…"}
+            try:
+                parsed: dict | None = None
+                async for kind, payload in with_heartbeat(
+                        self._aids(batch, language), interval=self._heartbeat_seconds):
+                    if kind == "heartbeat":
+                        yield {"type": "heartbeat", "current": index + 1, "total": total}
+                    elif kind == "result":
+                        parsed = payload
+                _apply_aids(batch, parsed, npcs)
+            except LLMProviderError as exc:
+                skipped += 1
+                logger.warning("Aides de l'IA : lot %s/%s ignoré : %s", index + 1, total, exc)
+                yield {"type": "chunk_failed", "current": index + 1, "total": total, "message": str(exc)[:300]}
+            yield progress(index + 1, len(npcs), skipped)
+
+        # Créatures génériques prises pour des PNJ : jugées sur tout le texte du livre, tant
+        # qu'il est dans sa langue d'origine.
+        played = played_scenes(arcs)
+        book_text = "\n".join(_aid_text(scene, 10 ** 9) for scene in played)
+        npcs = {key: npc for key, npc in npcs.items() if not _is_generic(npc["name"], book_text)}
+        # Personnes réelles (auteurs, éditeurs) : citées seulement là où le livre parle de lui-même.
+        npcs = _met_in_the_adventure(npcs, played)
+
+        # --- Traduction fidèle, si le livre n'est pas dans la langue de l'interface -------
+        untranslated = 0
+        sample = "\n".join(scene["gm_notes"] for scene in scenes)[:_DETECT_CHARS]
+        source = detect_language(sample, default=language)
+        if source != language and language in LANGUAGES:
+            units, labels = _translation_units(scenes)
+            try:
+                async for kind, payload in translate_sections(
+                        RulesTranslator(self._llm), units, source, language,
+                        concurrency=self._translation_concurrency,
+                        budget_seconds=self._translation_budget_seconds,
+                        heartbeat_seconds=self._heartbeat_seconds,
+                        with_titles=False, labels=labels):
+                    if kind == "heartbeat":
+                        yield {"type": "heartbeat", "current": total, "total": total}
+                    elif kind == "status":
+                        yield {"type": "status", "message": payload}
+                    else:
+                        untranslated = len(payload.untranslated)
+                        _apply_translation(scenes, payload.sections)
+                        if untranslated:
+                            yield {"type": "status",
+                                   "message": f"Traduction ({language_name(language)}) incomplète : "
+                                              f"{untranslated} texte(s) sur {len(units)} gardent la langue du livre."}
+            except LLMProviderError as exc:
+                untranslated = len(units)
+                logger.warning("Traduction de la campagne (%s) impossible : %s", language, exc)
+                yield {"type": "status",
+                       "message": f"Traduction ({language_name(language)}) impossible : {str(exc)[:200]}"}
+
+        yield {
+            "type": "done",
+            "arcs": arcs,
+            "npcs": list(npcs.values()),
+            "page_count": doc.page_count,
+            "ocr_page_count": doc.ocr_page_count,
+            "skipped": skipped,
+            "split_method": method,
+            "source_language": source,
+            "untranslated": untranslated,
+        }
+
+    async def _aids(self, batch: list[tuple[int, dict]], language: str) -> dict | None:
+        """Un appel au modèle pour les aides d'un lot de scènes → JSON {scenes, npcs}."""
+        listing = "\n\n".join(
+            f"=== SCÈNE {number} : {scene['name']} ===\n{_aid_text(scene, self._aid_batch_chars // 2)}"
+            for number, (_, scene) in enumerate(batch, start=1))
+        prompt = prompts.AIDS_PROMPT.format(language_name=language_name(language), scenes=listing)
+        raw = await generate_with_retry(self._llm, prompt, output_format=_AIDS_SCHEMA, temperature=_TEMPERATURE)
+        parsed, _ = load_json_object(raw)
+        return parsed if isinstance(parsed, dict) else None
 
     # --- Consolidation finale (fusion des quasi-doublons) ---------------------
 
@@ -639,6 +851,281 @@ class ImportCampaignUseCase:
                 "npcs": npcs if isinstance(npcs, list) else [],
             }, recovered
         return empty, recovered
+
+
+# --- Import par la structure du livre : lots d'aides, traduction ------------------------------
+
+def _aid_text(scene: dict, limit: int) -> str:
+    """Texte d'une scène confié au modèle pour ses aides : ses notes et ses salles, borné.
+
+    Un lieu explorable s'ouvre sur la liste de ses pièces : son texte est surtout dans leurs
+    descriptions, dont le modèle ne verra que le début."""
+    names = "; ".join(room["name"] for room in scene["rooms"])[:_ROOM_LIST_CHARS]
+    listing = f"[Lieu explorable, {len(scene['rooms'])} pièce(s) : {names}]" if names else ""
+    rooms = "\n\n".join(f"{room['name']}\n{room['description']}" for room in scene["rooms"])
+    return "\n\n".join(part for part in (listing, scene["gm_notes"], rooms) if part)[:limit]
+
+
+def _aid_batches(scenes: list[dict], budget_chars: int) -> list[list[tuple[int, dict]]]:
+    """Scènes regroupées en lots, dans l'ordre du livre, chacun sous `budget_chars`. Une
+    scène plus longue que la moitié du budget y est bornée (cf. _aid_text) : seules les aides
+    en dépendent, son texte reste entier."""
+    batches: list[list[tuple[int, dict]]] = []
+    current: list[tuple[int, dict]] = []
+    size = 0
+    for index, scene in enumerate(scenes):
+        length = min(len(_aid_text(scene, budget_chars // 2)), budget_chars // 2) + len(scene["name"]) + 30
+        if current and (size + length > budget_chars or len(current) >= _MAX_SCENES_PER_BATCH):
+            batches.append(current)
+            current, size = [], 0
+        current.append((index, scene))
+        size += length
+    if current:
+        batches.append(current)
+    return batches
+
+
+def _fold(text: str) -> str:
+    return " ".join("".join(c.lower() if c.isalnum() else " " for c in text).split())
+
+
+def _apply_aids(batch: list[tuple[int, dict]], parsed: dict | None, npcs: dict[str, dict]) -> None:
+    """Range les aides du modèle : le synopsis de chaque scène, et les PNJ dont le NOM figure
+    bien dans le texte du lot (un PNJ inventé est écarté)."""
+    if not parsed:
+        return
+    for item in parsed.get("scenes") or []:
+        if not isinstance(item, dict):
+            continue
+        try:
+            number = int(item.get("n"))
+        except (TypeError, ValueError):
+            continue
+        synopsis = " ".join(str(item.get("synopsis") or "").split())
+        if 1 <= number <= len(batch) and synopsis:
+            batch[number - 1][1]["description"] = synopsis[:_MAX_SYNOPSIS_CHARS]
+    haystack = _fold("\n".join(scene["name"] + "\n" + _aid_text(scene, 10 ** 9) for _, scene in batch))
+    for item in parsed.get("npcs") or []:
+        if not isinstance(item, dict):
+            continue
+        # Appel de note collé au nom par la mise en page (« King RatII », « RidwikI »).
+        name = _FOOTNOTE_MARK.sub("", " ".join(str(item.get("name") or "").split()))
+        key = _fold(name)
+        # Un nom sans majuscule (« ogre », « gobelins ») est une créature générique ; un nom
+        # tout en capitales (« ZOMBIE SARGASSIEN ») est le titre d'un profil de créature.
+        if len(key) < 3 or key not in haystack or not any(c.isupper() for c in name) or name.isupper():
+            continue
+        description = " ".join(str(item.get("description") or "").split())
+        if _is_group(name, description):
+            continue
+        known = _same_npc(name, npcs)
+        if known is None:
+            npcs[key] = {"name": name, "description": description}
+            continue
+        # Déjà relevé, parfois sous un nom plus court (« Arumvel », « Arumvel the Wicked ») :
+        # on garde le nom le plus complet et la fiche la plus fournie.
+        if len(name) > len(known["name"]):
+            known["name"] = name
+        if len(description) > len(known["description"]):
+            known["description"] = description
+
+
+# Titres placés devant un nom : « dame Cynaëlle » et « Cynaëlle de Tyrmallan » sont la même.
+_HONORIFICS = frozenset("""
+    dame sire seigneur maitre maitresse capitaine lieutenant commandant commandante sergent general
+    pere mere frere soeur sœur roi reine prince princesse baron baronne comte comtesse duc duchesse
+    docteur professeur messire monsieur madame mademoiselle
+    lord lady sir captain master mistress father mother brother sister king queen duke duchess
+    count countess doctor dr professor mr mrs miss
+""".split())
+
+
+_ARTICLES = frozenset({"le", "la", "l", "les", "the"})
+
+
+def _bare_name(key: str) -> str:
+    """Nom sans l'article ni les titres qui le précèdent (au moins un mot est gardé)."""
+    words = key.split()
+    while len(words) > 1 and (words[0] in _ARTICLES or _strip_accents(words[0]) in _HONORIFICS):
+        words.pop(0)
+    return " ".join(words)
+
+
+def _strip_accents(text: str) -> str:
+    return "".join(c for c in unicodedata.normalize("NFD", text) if unicodedata.category(c) != "Mn")
+
+
+def _aliases(name: str) -> list[str]:
+    """Noms sous lesquels un PNJ est connu : « Arvell/Alezzandro » en porte deux."""
+    return [alias for alias in (_bare_name(_fold(part)) for part in name.split("/")) if alias]
+
+
+def _same_npc(name: str, npcs: dict[str, dict]) -> dict | None:
+    """PNJ déjà relevé sous ce nom — à un titre près, à un tiret près (« Trois-Doigts »,
+    « Troisdoigts ») — ou sous un nom dont celui-ci est le début (ou l'inverse)."""
+    names = _aliases(name)
+    for entry in npcs.values():
+        for other in _aliases(entry["name"]):
+            for mine in names:
+                if (mine.replace(" ", "") == other.replace(" ", "")
+                        or mine.startswith(other + " ") or other.startswith(mine + " ")):
+                    return entry
+    return None
+
+
+_FOOTNOTE_MARK = re.compile(r"(?<=[a-zà-ÿ])I{1,3}$")
+_FOOTNOTE_IN_TEXT = re.compile(r"(?<=[a-zà-ÿ])I{1,3}(?![^\W\d_])")
+# Mots qui désignent un groupe, en tête ou en fin de nom (« Rump family », « Légion noire »).
+_GROUP_NAME_WORDS = frozenset("""
+    famille family clan guilde guild legion ordre order tribu tribe culte cult secte sect faction
+    gardes guards soldats soldiers villageois villagers cultistes cultists pirates bandits milice militia
+""".split())
+# Début d'une fiche qui décrit un groupe : « Ce sont… », « C'est un clan… », « La famille… ».
+_GROUP_DESCRIPTION = re.compile(
+    r"^(?:ce sont|ils sont|elles sont|they are|these are|those are)\b"
+    r"|^(?:(?:c est|il s agit d|it is|this is)\s+)?(?:(?:un|une|le|la|l|ce|cet|cette|ces|d un|d une|a|an|the|this)\s+)?"
+    r"(?:clan|guilde|guild|secte|sect|culte|cult|groupe|group|faction|organisation|organization|famille|family"
+    r"|peuple|race|tribu|tribe|ordre|order|espece|species|bande|band|gang|compagnie|company)\b")
+
+
+_COUNT_WORDS = frozenset("""
+    two three four five six seven eight nine ten eleven twelve several many some
+    deux trois quatre cinq six sept huit neuf dix onze douze plusieurs quelques
+""".split())
+
+
+_LETTER = r"[^\W\d_]"
+_ELISION = re.compile(r"^l['’]", re.IGNORECASE)
+_INDEFINITE = "|".join(sorted({"un", "une", "des", "a", "an", *_COUNT_WORDS}, key=len, reverse=True))
+
+
+def _without_article(name: str) -> list[str]:
+    """Mots du nom sans l'article qui le précède : « La commandante », « L'aubergiste »."""
+    words = name.split()
+    if len(words) > 1 and words[0].lower() in _ARTICLES:
+        words = words[1:]
+    elif words and _ELISION.match(words[0]) and len(words[0]) > 2:
+        words = [_ELISION.sub("", words[0]), *words[1:]]
+    return words
+
+
+def _is_unique_role(phrase: str, book_text: str) -> bool:
+    """Le livre parle-t-il de CE personnage plutôt que d'une créature parmi d'autres ?
+
+    Un rôle unique sans nom est toujours désigné par l'article défini (« la commandante »,
+    « the innkeeper ») ; une créature générique apparaît aussi avec un article indéfini, un
+    nombre ou au pluriel (« a wraith », « deux gobelins », « ghosts »)."""
+    target = re.escape(phrase)
+    flags = re.IGNORECASE
+    definite = re.findall(rf"(?<!{_LETTER})(?:le |la |l['’]|the ){target}(?!{_LETTER})", book_text, flags)
+    indefinite = re.search(rf"(?<!{_LETTER})(?:{_INDEFINITE}|\d+) {target}", book_text, flags)
+    plural = re.search(rf"(?<!{_LETTER}){target}(?:s|es|x)(?!{_LETTER})", book_text, flags)
+    return len(definite) >= 2 and not indefinite and not plural
+
+
+def _is_generic(name: str, book_text: str) -> bool:
+    """Le nom est-il celui d'une créature générique plutôt que d'un personnage ?
+
+    « Nine ghouls » commence par un nombre. Sinon, pour un nom dont seul le premier mot porte
+    une majuscule (« Wraith », « Giant rat »), on regarde comment le livre l'écrit : un nom
+    commun y figure en minuscules (« a wraith ») et jamais avec une majuscule en cours de
+    phrase ; un nom propre, si (« led by Key », « Paltuis le mage »). Un nom commun reste un
+    PNJ quand il désigne un rôle unique (« la commandante » : cf. _is_unique_role)."""
+    words = _without_article(name)
+    if not words:
+        return True
+    first = words[0]
+    if first[0].isdigit() or first.lower() in _COUNT_WORDS:
+        return True
+    if any(word[:1].isupper() for word in words[1:]):
+        return False
+    capital = first[:1].upper() + first[1:]
+    common = re.search(rf"(?<!{_LETTER}){re.escape(first.lower())}(?!{_LETTER})", book_text)
+    proper = re.search(rf"[a-zà-ÿ,;:] {re.escape(capital)}(?!{_LETTER})", book_text)
+    if not common or proper:
+        return False
+    return not _is_unique_role(" ".join(words).lower(), book_text)
+
+
+# Titres des textes où le livre parle de lui-même : préface, note de l'auteur, mode d'emploi.
+_FRONT_MATTER = re.compile(
+    r"^(?:foreword|preface|avant propos|a note from|note from|notes? de l auteur|notes? des auteurs"
+    r"|mot de l auteur|about the authors?|a propos de l auteur|a propos des auteurs|acknowledg\w*"
+    r"|remerciements|dedication|dedicace|how this book|how to use|using this"
+    r"|about this (?:book|adventure|module)|comment utiliser|a propos de (?:ce|cet|cette))\b")
+# Une année de notre monde et un mot d'édition dans le même texte : l'histoire du livre, pas celle
+# de l'aventure (« First published in 1977… », « Financé sur Kickstarter en 2019 »).
+_REAL_YEAR = re.compile(r"(?<!\d)(?:19[7-9]\d|20[0-3]\d)(?!\d)")
+_PUBLISHING = re.compile(
+    r"\b(?:publish\w*|publi[ée]e?s?|kickstarter|copyright|play-?test\w*|isbn|reprint\w*|r[ée][ée]dit\w*"
+    r"|game designers?|role-?playing|jeux? de r[ôo]le)\b|©", re.IGNORECASE)
+
+
+def _is_about_the_book(scene: dict) -> bool:
+    """La scène parle-t-elle du livre (préface, historique de l'édition) plutôt que de l'aventure ?"""
+    titles = [_strip_accents(_fold(part)) for part in scene["name"].split("›")]
+    if any(_FRONT_MATTER.match(title) for title in titles):
+        return True
+    text = scene["gm_notes"]
+    return bool(_REAL_YEAR.search(text) and _PUBLISHING.search(text))
+
+
+def _met_in_the_adventure(npcs: dict[str, dict], scenes: list[dict]) -> dict[str, dict]:
+    """PNJ dont le nom figure dans l'aventure elle-même. Une personne citée seulement dans une
+    préface ou dans l'historique de l'édition (un auteur, un éditeur) est une personne réelle."""
+    fiction = [scene for scene in scenes if not _is_about_the_book(scene)]
+    if not fiction or len(fiction) == len(scenes):
+        return npcs
+    raw = "\n".join(scene["name"] + "\n" + _aid_text(scene, 10 ** 9) for scene in fiction)
+    # Un appel de note collé au nom (« PandemagisticatorII ») ne doit pas le rendre introuvable.
+    text = " " + _fold(_FOOTNOTE_IN_TEXT.sub("", raw)) + " "
+    return {key: npc for key, npc in npcs.items()
+            if any(f" {alias} " in text for alias in _aliases(npc["name"]))}
+
+
+def _is_group(name: str, description: str) -> bool:
+    """Le nom ou la fiche désigne-t-il un groupe (peuple, clan, gardes) plutôt qu'un individu ?"""
+    words = _strip_accents(_fold(name)).split()
+    if not words or words[0] in ("les", "des") or words[0] in _GROUP_NAME_WORDS or words[-1] in _GROUP_NAME_WORDS:
+        return True
+    return bool(_GROUP_DESCRIPTION.match(_strip_accents(_fold(description))))
+
+
+def _translation_units(scenes: list[dict]) -> tuple[dict[str, str], dict[str, str]]:
+    """Textes à traduire (notes des scènes, descriptions des salles), repérés par une clé, et
+    leur libellé pour les messages d'avancement."""
+    units: dict[str, str] = {}
+    labels: dict[str, str] = {}
+    for index, scene in enumerate(scenes):
+        if scene["gm_notes"].strip():
+            units[f"s{index}"] = scene["gm_notes"]
+            labels[f"s{index}"] = scene["name"]
+        for rank, room in enumerate(scene["rooms"]):
+            if room["description"].strip():
+                units[f"s{index}r{rank}"] = room["description"]
+                labels[f"s{index}r{rank}"] = f"{scene['name']} › {room['name']}"
+    return units, labels
+
+
+def _apply_translation(scenes: list[dict], translated: dict[str, str]) -> None:
+    """Remet chaque texte traduit à sa place. Un texte non traduit revient tel quel."""
+    for index, scene in enumerate(scenes):
+        scene["gm_notes"] = translated.get(f"s{index}", scene["gm_notes"])
+        for rank, room in enumerate(scene["rooms"]):
+            room["description"] = translated.get(f"s{index}r{rank}", room["description"])
+
+
+def _arcs_from_dicts(arcs: list[dict]) -> list[ArcProposal]:
+    return [
+        ArcProposal(arc["name"], arc["description"], arc.get("type", "LINEAR"), [
+            ChapterProposal(chapter["name"], chapter["description"], [
+                SceneProposal(scene["name"], scene["description"], scene["player_narration"], scene["gm_notes"],
+                              [RoomProposal(r["name"], r["description"], r["enemies"], r["loot"])
+                               for r in scene["rooms"]])
+                for scene in chapter["scenes"]])
+            for chapter in arc["chapters"]])
+        for arc in arcs
+    ]
 
 
 def _serialize_arcs(arcs: list[ArcProposal]) -> list[dict]:

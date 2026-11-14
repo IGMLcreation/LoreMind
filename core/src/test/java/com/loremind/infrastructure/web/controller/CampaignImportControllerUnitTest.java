@@ -35,7 +35,7 @@ class CampaignImportControllerUnitTest {
     /** Exécuteur synchrone : la tâche d'import tourne dans le thread du test. */
     private final TaskExecutor inlineExecutor = Runnable::run;
     private final CampaignImportController controller =
-            new CampaignImportController(service, inlineExecutor, new ObjectMapper());
+            new CampaignImportController(service, inlineExecutor, new ObjectMapper(), 3600);
 
     private static CampaignImportProgress progress() {
         return new CampaignImportProgress(1, 1, 0, 0, 0, 0, 0, 0);

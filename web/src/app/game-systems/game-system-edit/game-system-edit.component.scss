@@ -258,19 +258,141 @@
 }
 
 .section-content {
+  display: block;
   width: 100%;
-  background: transparent;
+  background: #080d18;
   border: none;
   border-top: 1px solid #1f2937;
   color: #d1d5db;
   padding: 0.75rem 1rem;
-  font-size: 0.9rem;
-  font-family: inherit;
-  line-height: 1.5;
+  font-size: 0.88rem;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  line-height: 1.55;
   resize: vertical;
   box-sizing: border-box;
 
   &:focus { outline: none; }
+}
+
+// Bascule lecture / saisie d'une section.
+.btn-edit {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  flex-shrink: 0;
+  background: transparent;
+  border: 1px solid #1f2937;
+  border-radius: 6px;
+  color: #9ca3af;
+  font-size: 0.78rem;
+  padding: 0.2rem 0.55rem;
+  cursor: pointer;
+
+  &:hover { color: #e5e7eb; border-color: #374151; }
+  &.active { color: #c4b5fd; border-color: rgba(167, 139, 250, 0.45); background: rgba(167, 139, 250, 0.08); }
+}
+
+.section-edit-hint {
+  margin: 0;
+  padding: 0.35rem 1rem 0.5rem;
+  background: #080d18;
+  color: #6b7280;
+  font-size: 0.75rem;
+}
+
+.section-empty {
+  display: block;
+  width: 100%;
+  background: transparent;
+  border: none;
+  border-top: 1px solid #1f2937;
+  color: #6b7280;
+  font-size: 0.85rem;
+  font-style: italic;
+  text-align: left;
+  padding: 0.75rem 1rem;
+  cursor: pointer;
+
+  &:hover { color: #d1d5db; }
+}
+
+// Section en lecture : markdown mis en forme (HTML injecté → ::ng-deep, limité à ce bloc).
+.section-read {
+  border-top: 1px solid #1f2937;
+  padding: 0.85rem 1.1rem 1rem;
+  color: #d1d5db;
+  font-size: 0.92rem;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+  min-width: 0;
+
+  ::ng-deep {
+    > :first-child { margin-top: 0; }
+    > :last-child { margin-bottom: 0; }
+
+    p { margin: 0 0 0.7em; }
+
+    h1, h2, h3, h4, h5, h6 {
+      margin: 1.15em 0 0.45em;
+      color: #f3f4f6;
+      font-weight: 600;
+      line-height: 1.25;
+    }
+    h1, h2, h3 { font-size: 1.02rem; padding-bottom: 0.25em; border-bottom: 1px solid #1f2937; }
+    h4 { font-size: 0.95rem; color: #c4b5fd; }
+    h5, h6 { font-size: 0.9rem; color: #9ca3af; text-transform: uppercase; letter-spacing: 0.04em; }
+
+    strong { color: #f3f4f6; }
+    a { color: #a78bfa; }
+    ul, ol { margin: 0.3em 0 0.7em; padding-left: 1.4em; }
+    li { margin: 0.2em 0; }
+    li::marker { color: #6b7280; }
+    hr { border: 0; border-top: 1px solid #1f2937; margin: 1em 0; }
+
+    blockquote {
+      margin: 0.6em 0;
+      padding: 0.35em 0.9em;
+      border-left: 3px solid rgba(167, 139, 250, 0.5);
+      background: rgba(167, 139, 250, 0.05);
+      border-radius: 0 6px 6px 0;
+      color: #cbd5e1;
+    }
+
+    code {
+      background: #080d18;
+      border: 1px solid #1f2937;
+      border-radius: 3px;
+      padding: 0 0.3em;
+      font-size: 0.85em;
+    }
+
+    pre {
+      background: #080d18;
+      border: 1px solid #1f2937;
+      border-radius: 6px;
+      padding: 0.6em 0.8em;
+      overflow-x: auto;
+      code { background: none; border: 0; padding: 0; }
+    }
+
+    // Les tableaux défilent dans leur boîte : jamais de défilement horizontal de la page.
+    table {
+      display: block;
+      max-width: 100%;
+      overflow-x: auto;
+      border-collapse: collapse;
+      margin: 0.5em 0 0.8em;
+      font-size: 0.86rem;
+    }
+    th, td {
+      border: 1px solid #1f2937;
+      padding: 0.35em 0.65em;
+      text-align: left;
+      vertical-align: top;
+    }
+    th { background: #0f172a; color: #f3f4f6; font-weight: 600; }
+    tr:nth-child(even) td { background: rgba(255, 255, 255, 0.02); }
+  }
 }
 
 .empty-hint {

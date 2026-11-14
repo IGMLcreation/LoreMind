@@ -16,6 +16,10 @@ from app.domain.ports import LLMGenerationTimeout, LLMProviderError
 
 logger = logging.getLogger(__name__)
 
+# Modèles dont Ollama a refusé le paramètre `think` (modèle sans mode « réflexion » sur une
+# version d'Ollama qui le signale par une erreur) : on ne le leur renvoie plus.
+_THINK_PARAM_REFUSED: set[str] = set()
+
 
 class OllamaLLMProvider:
     """Implémentation des ports LLM — appelle un serveur Ollama via HTTP.
@@ -64,20 +68,40 @@ class OllamaLLMProvider:
         # clés "thought" bavardes ou de texte hors JSON.
         if output_format is not None:
             payload["format"] = output_format
+        # Réflexion COUPÉE pour ces appels uniques (relevés, découpages, traductions). Un
+        # modèle à « réflexion » (qwen3.x…) rend sinon une réponse VIDE dès qu'un format
+        # JSON est imposé — l'import concluait « aucune section exploitable » — et met plus
+        # de deux fois plus de temps sur le reste (mesuré le 2026-11-13).
+        if self._model not in _THINK_PARAM_REFUSED:
+            payload["think"] = False
 
+        response = await self._post_generate(url, payload)
+        if response.status_code == 400 and "think" in payload and "think" in response.text.lower():
+            # Ce modèle n'a pas de mode « réflexion » et cette version d'Ollama refuse le
+            # paramètre : on réessaie sans lui, et on s'en souvient.
+            _THINK_PARAM_REFUSED.add(self._model)
+            payload.pop("think")
+            response = await self._post_generate(url, payload)
+        if response.status_code >= 400:
+            body = response.text
+            try:
+                err_obj = json.loads(body)
+                err_msg = err_obj.get("error") or body
+            except json.JSONDecodeError:
+                err_msg = body
+            raise LLMProviderError(
+                f"Ollama HTTP {response.status_code} : {err_msg.strip()[:500]}"
+            )
+
+        data = response.json()
+        return self._checked_response(data)
+
+    async def _post_generate(self, url: str, payload: dict[str, object]) -> httpx.Response:
+        """Envoie l'appel et rend la réponse HTTP telle quelle ; les pannes de transport
+        deviennent des erreurs du domaine."""
         async with httpx.AsyncClient(timeout=self._timeout) as client:
             try:
-                response = await client.post(url, json=payload)
-                if response.status_code >= 400:
-                    body = response.text
-                    try:
-                        err_obj = json.loads(body)
-                        err_msg = err_obj.get("error") or body
-                    except json.JSONDecodeError:
-                        err_msg = body
-                    raise LLMProviderError(
-                        f"Ollama HTTP {response.status_code} : {err_msg.strip()[:500]}"
-                    )
+                return await client.post(url, json=payload)
             except httpx.ConnectTimeout as exc:
                 # Serveur injoignable : erreur d'infrastructure, pas de lenteur.
                 raise LLMProviderError(
@@ -99,7 +123,8 @@ class OllamaLLMProvider:
                     f"Erreur lors de l'appel à Ollama : {exc}"
                 ) from exc
 
-        data = response.json()
+    def _checked_response(self, data: dict) -> str:
+        """Texte de la réponse, après le diagnostic d'une génération interrompue."""
         # Diagnostic crucial pour les imports : `done_reason` != "stop" signifie que
         # la génération a été INTERROMPUE (fenêtre de contexte pleine, num_predict…)
         # et non terminée par le modèle. Sans ce log, on ne voit qu'un JSON coupé

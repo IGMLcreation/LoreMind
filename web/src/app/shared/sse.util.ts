@@ -1,4 +1,4 @@
-import { Observable, Subscriber } from 'rxjs';
+import { MonoTypeOperatorFunction, Observable, Subscriber, catchError, throwError } from 'rxjs';
 
 /**
  * Plumbing SSE mutualisé entre les services qui streament depuis le backend
@@ -107,4 +107,22 @@ export function sseFetch<T>(
 
     return () => controller.abort();
   });
+}
+
+/**
+ * Vrai si l'erreur vient du réseau (connexion coupée, serveur injoignable). `fetch()` et la
+ * lecture de son flux lèvent alors un `TypeError` dont le texte dépend du navigateur
+ * (« Failed to fetch », « network error », « Error in input stream »…) : rien de lisible
+ * pour l'utilisateur.
+ */
+export function isNetworkError(err: unknown): boolean {
+  return err instanceof TypeError;
+}
+
+/**
+ * Remplace une erreur réseau par un message lisible (fourni à la demande, pour être traduit
+ * dans la langue du moment). Les autres erreurs, déjà parlantes, passent telles quelles.
+ */
+export function replaceNetworkError<T>(message: () => string): MonoTypeOperatorFunction<T> {
+  return catchError((err: unknown) => throwError(() => (isNetworkError(err) ? new Error(message()) : err)));
 }

@@ -224,7 +224,7 @@
 .spell-level {
   flex-shrink: 0;
   min-width: 1.75rem;
-  max-width: 9rem;
+  max-width: 12rem;
   padding: 0.15rem 0.5rem;
   border-radius: 999px;
   background: rgba(108, 99, 255, 0.2);
@@ -360,4 +360,15 @@
   .spell-excerpt { display: none; }
   .spell-title { max-width: none; flex: 1; }
   .spell-toolbar-actions { margin-left: 0; }
+}
+
+// Confirmation de l'harmonisation des niveaux et des écoles.
+.spell-note {
+  margin: 0;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid rgba(167, 139, 250, 0.3);
+  border-radius: 8px;
+  background: rgba(167, 139, 250, 0.06);
+  color: #c4b5fd;
+  font-size: 0.85rem;
 }

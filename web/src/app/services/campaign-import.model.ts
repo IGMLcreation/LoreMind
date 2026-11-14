@@ -52,6 +52,22 @@ export interface CampaignImportProposal {
   npcs?: NpcProposal[];
 }
 
+/**
+ * Compte rendu d'un import découpé d'après la structure du livre (absent si l'IA a
+ * reconstruit l'arborescence).
+ */
+export interface CampaignImportOutcome {
+  /** 'bookmarks' (table des matières du PDF) ou 'headings' (titres repérés). */
+  splitMethod?: string | null;
+  sourceLanguage?: string | null;
+  /** Textes restés dans la langue du livre faute de traduction. */
+  untranslated: number;
+  /** Lots de scènes pour lesquels l'IA n'a pas rendu ses aides. */
+  skippedAids: number;
+  /** Les passes de l'IA n'ont pas abouti : campagne livrée avec le seul texte du livre. */
+  aiInterrupted: boolean;
+}
+
 /** Récapitulatif renvoyé après création effective des entités. */
 export interface CampaignImportApplyResult {
   arcsCreated: number;
@@ -81,5 +97,5 @@ export type CampaignImportStreamEvent =
       sceneCount: number;
       npcCount: number;
     }
-  | { type: 'done'; arcs: ArcProposal[]; npcs: NpcProposal[] }
+  | { type: 'done'; arcs: ArcProposal[]; npcs: NpcProposal[]; outcome?: CampaignImportOutcome | null }
   | { type: 'error'; message: string };

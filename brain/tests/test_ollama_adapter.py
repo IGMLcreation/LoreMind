@@ -93,3 +93,44 @@ async def test_stream_chat_prepends_system_prompt():
     body = json.loads(route.calls.last.request.content)
     assert body["messages"][0] == {"role": "system", "content": "SYS"}
     assert body["messages"][-1] == {"role": "user", "content": "Q"}
+
+
+# --- Réflexion coupée (modèles qwen3.x… : réponse vide dès qu'un JSON est attendu) ---------
+
+@pytest.fixture
+def forget_refused_models():
+    from app.infrastructure import ollama_adapter
+    ollama_adapter._THINK_PARAM_REFUSED.clear()
+    yield
+    ollama_adapter._THINK_PARAM_REFUSED.clear()
+
+
+@respx.mock
+async def test_generate_turns_thinking_off(forget_refused_models):
+    route = respx.post(_GEN).mock(return_value=httpx.Response(200, json={"response": "{}"}))
+    await _svc().generate("p", output_format={"type": "object"})
+    assert json.loads(route.calls.last.request.content)["think"] is False
+
+
+@respx.mock
+async def test_generate_retries_without_think_when_ollama_refuses_it(forget_refused_models):
+    route = respx.post(_GEN).mock(side_effect=[
+        httpx.Response(400, json={"error": '"gemma" does not support thinking'}),
+        httpx.Response(200, json={"response": "ok"}),
+        httpx.Response(200, json={"response": "encore"}),
+    ])
+    assert await _svc().generate("p") == "ok"
+    assert "think" in json.loads(route.calls[0].request.content)
+    assert "think" not in json.loads(route.calls[1].request.content)
+    # Le refus est retenu : l'appel suivant n'envoie plus le paramètre (un seul aller-retour).
+    assert await _svc().generate("p") == "encore"
+    assert "think" not in json.loads(route.calls[2].request.content)
+    assert route.call_count == 3
+
+
+@respx.mock
+async def test_generate_does_not_retry_another_bad_request(forget_refused_models):
+    route = respx.post(_GEN).mock(return_value=httpx.Response(400, json={"error": "invalid format schema"}))
+    with pytest.raises(LLMProviderError, match="invalid format schema"):
+        await _svc().generate("p")
+    assert route.call_count == 1

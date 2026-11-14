@@ -333,6 +333,26 @@ class TocEntry:
 
 
 @dataclass(frozen=True)
+class TextLine:
+    """Une ligne de texte du PDF, dans l'ordre de lecture, avec ce que la mise en page en dit.
+
+    `block` : rang du bloc de texte dans sa page (un bloc ≈ un paragraphe). `size` : taille de
+    caractères dominante de la ligne, en points ; 0 quand elle est inconnue (page passée à
+    l'OCR). C'est la taille qui distingue un titre du corps du texte, sans IA.
+    `edge` : la ligne est tout en haut ou tout en bas de sa page (en-tête, pied, numéro de
+    page). `cells` : nombre de cellules d'une rangée de tableau réunies dans cette ligne,
+    séparées par « | » (1 = ligne ordinaire).
+    """
+
+    page: int  # 0-based
+    block: int
+    text: str
+    size: float
+    edge: bool = False
+    cells: int = 1
+
+
+@dataclass(frozen=True)
 class ExtractedDocument:
     """Résultat brut de l'extraction d'un PDF : une entrée par page."""
 
@@ -340,6 +360,9 @@ class ExtractedDocument:
     # Table des matières (bookmarks PDF). Vide si le PDF n'en a pas — fréquent
     # pour les scans ; les livres born-digital en ont presque toujours une.
     toc: list[TocEntry] = field(default_factory=list)
+    # Lignes du livre avec leur taille de caractères (cf. TextLine). Vide quand l'extracteur
+    # ne les fournit pas : le découpage par la structure du PDF est alors impossible.
+    lines: list[TextLine] = field(default_factory=list)
 
     @property
     def page_count(self) -> int:

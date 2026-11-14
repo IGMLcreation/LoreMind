@@ -8,6 +8,7 @@ from app.api.deps import get_llm_provider
 from app.application.llm_json import load_json_object
 from app.application.llm_retry import generate_with_retry
 from app.application.prompts import spell_extraction as spell_prompts
+from app.application.spell_location import locate_spells
 from app.domain.ports import LLMProvider, LLMProviderError
 
 router = APIRouter()
@@ -21,15 +22,16 @@ _SPELLS_SCHEMA: dict = {
             "type": "array",
             "items": {
                 "type": "object",
+                # Pas de description : le modèle désigne le sort, le code reprend son texte
+                # dans les règles (cf. spell_location).
                 "properties": {
                     "name": {"type": "string"},
                     "level": {"type": "string"},
                     "school": {"type": "string"},
-                    "description": {"type": "string"},
                     "values": {"type": "object"},
-                    "excerpt": {"type": "string"},
+                    "start": {"type": "string"},
                 },
-                "required": ["name", "description", "excerpt"],
+                "required": ["name", "start"],
             },
         },
     },
@@ -55,7 +57,8 @@ class SpellExtractionRequestDTO(BaseModel):
 
 
 class ExtractedSpellDTO(BaseModel):
-    """Un sort relevé. `excerpt` : passage du texte, que le Core vérifie mot pour mot."""
+    """Un sort relevé. `description` : tranche du texte des règles, reprise telle quelle.
+    `excerpt` : son début, que le Core retrouve mot pour mot dans le texte envoyé."""
 
     name: str
     level: str = ""
@@ -76,8 +79,10 @@ async def generate_spell_extraction(
 ) -> SpellExtractionResponseDTO:
     """Relève les sorts décrits dans un morceau de règles. Rien n'est enregistré.
 
-    Le Core vérifie ensuite, pour chaque sort, que son nom et le passage cité se retrouvent
-    dans le texte envoyé ; une liste vide signifie que le morceau ne décrit aucun sort.
+    Le modèle désigne les sorts (nom, niveau, école, valeurs, premiers mots du bloc) ; la
+    description de chacun est la tranche du texte qui suit son nom, reprise telle quelle. Le
+    Core vérifie ensuite que le nom et le début de la description se retrouvent dans le texte
+    envoyé ; une liste vide signifie que le morceau ne décrit aucun sort.
     """
     if not body.text.strip():
         raise HTTPException(status_code=422, detail="Aucun texte de règles fourni.")
@@ -93,40 +98,8 @@ async def generate_spell_extraction(
     parsed, _ = load_json_object(raw)
     if not isinstance(parsed, dict):
         raise HTTPException(status_code=502, detail="Le modèle n'a pas renvoyé de liste de sorts exploitable.")
-    return SpellExtractionResponseDTO(spells=_clean_spells(parsed.get("spells")))
-
-
-def _text(value: object) -> str:
-    """Texte d'une valeur renvoyée par le modèle (un nombre arrive parfois en nombre)."""
-    if isinstance(value, bool) or value is None:
-        return ""
-    if isinstance(value, (str, int, float)):
-        return str(value).strip()
-    return ""
-
-
-def _clean_spells(raw: object) -> list[ExtractedSpellDTO]:
-    """Garde les sorts complets (nom, description et passage cité non vides).
-
-    La vérification du nom et du passage contre les règles est faite par le Core.
-    """
-    out: list[ExtractedSpellDTO] = []
-    if not isinstance(raw, list):
-        return out
-    for entry in raw:
-        if not isinstance(entry, dict):
-            continue
-        name, description, excerpt = (_text(entry.get(key)) for key in ("name", "description", "excerpt"))
-        if not name or not description or not excerpt:
-            continue
-        values = entry.get("values")
-        out.append(ExtractedSpellDTO(
-            name=name,
-            level=_text(entry.get("level")),
-            school=_text(entry.get("school")),
-            description=description,
-            values={str(k).strip(): _text(v) for k, v in values.items() if str(k).strip() and _text(v)}
-            if isinstance(values, dict) else {},
-            excerpt=excerpt,
-        ))
-    return out
+    return SpellExtractionResponseDTO(spells=[
+        ExtractedSpellDTO(name=spell.name, level=spell.level, school=spell.school,
+                          description=spell.description, values=spell.values, excerpt=spell.excerpt)
+        for spell in locate_spells(parsed.get("spells"), body.text, body.section_title)
+    ])

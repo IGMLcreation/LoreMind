@@ -45,7 +45,55 @@
   font-size: 0.9rem;
   line-height: 1.5;
   color: var(--color-text, #333);
-  white-space: pre-wrap;
+}
+
+// Texte rendu en markdown (notes du MJ, description d'une pièce) : paragraphes, sous-titres
+// et tableaux du livre importé. Un texte saisi à la main garde ses sauts de ligne.
+.view-md {
+  color: #e0e0e0;
+  font-size: 0.95rem;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+  min-width: 0;
+
+  &.room-readonly-desc { font-size: 0.9rem; line-height: 1.5; color: var(--color-text, #333); }
+
+  ::ng-deep {
+    > :first-child { margin-top: 0; }
+    > :last-child { margin-bottom: 0; }
+
+    p { margin: 0 0 0.7em; }
+
+    h1, h2, h3, h4, h5, h6 {
+      margin: 1.1em 0 0.4em;
+      color: #f3f4f6;
+      font-weight: 600;
+      line-height: 1.25;
+    }
+    h1, h2, h3 { font-size: 1.02rem; padding-bottom: 0.25em; border-bottom: 1px solid #1f2937; }
+    h4 { font-size: 0.95rem; color: #c4b5fd; }
+    h5, h6 { font-size: 0.9rem; color: #9ca3af; }
+
+    ul, ol { margin: 0.3em 0 0.7em; padding-left: 1.4em; }
+    li { margin: 0.2em 0; }
+
+    // Les tableaux défilent dans leur boîte : jamais de défilement horizontal de la page.
+    table {
+      display: block;
+      max-width: 100%;
+      overflow-x: auto;
+      border-collapse: collapse;
+      margin: 0.5em 0 0.8em;
+      font-size: 0.86rem;
+    }
+    th, td {
+      border: 1px solid #1f2937;
+      padding: 0.35em 0.65em;
+      text-align: left;
+      vertical-align: top;
+    }
+    th { background: #0f172a; color: #f3f4f6; font-weight: 600; }
+  }
 }
 
 .room-readonly-grid {

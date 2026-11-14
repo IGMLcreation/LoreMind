@@ -68,7 +68,8 @@ describe('spell-catalog.util', () => {
     const spells = [spell('A', { level: '10' }), spell('B', { level: ' 2 ' }), spell('C', { level: '2', school: 'Illusion' }),
       spell('D', { school: 'Abjuration' }), spell('E', { level: 'Tour de magie' })];
 
-    expect(distinctValues(spells, 'level')).toEqual(['2', '10', 'Tour de magie']);
+    // Les tours de magie passent avant le niveau 1.
+    expect(distinctValues(spells, 'level')).toEqual(['Tour de magie', '2', '10']);
     expect(distinctValues(spells, 'school')).toEqual(['Abjuration', 'Illusion']);
   });
 

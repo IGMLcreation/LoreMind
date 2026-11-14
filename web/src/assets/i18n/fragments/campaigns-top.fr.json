@@ -130,7 +130,7 @@
     "pageTitle": "Importer une campagne",
     "back": "Retour à la campagne",
     "title": "Importer un PDF de campagne",
-    "subtitle": "L'IA propose une arborescence arc → aventure → scène. Vous la révisez et l'ajustez avant de créer quoi que ce soit.",
+    "subtitle": "Le livre est découpé en arcs, aventures et scènes d'après sa table des matières, avec son texte tel qu'il est écrit. L'IA y ajoute un synopsis par scène et les fiches des PNJ. Vous révisez et ajustez avant de créer quoi que ce soit.",
     "importing": "Import en cours…",
     "choosePdf": "Choisir un PDF de campagne",
     "phaseExtracting": "Extraction du texte…",
@@ -173,8 +173,13 @@
     "chapter": "Aventure",
     "addArc": "Ajouter un arc",
     "npcReviewTitle": "PNJ et créatures détectés ({{n}})",
-    "npcReviewHint": "Cochez ceux à créer dans la campagne (description issue du livre). Ceux déjà présents dans la campagne sont grisés et ne seront pas recréés.",
+    "npcReviewHint": "Cochez ceux à créer dans la campagne (fiche rédigée par l'IA d'après le livre). Ceux déjà présents dans la campagne sont grisés et ne seront pas recréés.",
     "creating": "Création…",
-    "createInCampaign": "Créer dans la campagne"
+    "createInCampaign": "Créer dans la campagne",
+    "noteSplitBookmarks": "Découpage d'après la table des matières du PDF. Le texte de chaque scène est celui du livre, tel qu'il est écrit : vous le trouvez dans ses Notes MJ.",
+    "noteSplitHeadings": "Découpage d'après les titres du livre. Le texte de chaque scène est celui du livre, tel qu'il est écrit : vous le trouvez dans ses Notes MJ.",
+    "noteAiInterrupted": "L'IA n'a pas pu terminer son travail. La campagne est proposée avec le texte du livre, sans traduction ni fiches de PNJ ; chaque synopsis reprend le début du texte de sa scène.",
+    "noteSkippedAids": "L'IA n'a pas répondu pour {{n}} lot(s) de scènes : leur synopsis reprend le début de leur texte.",
+    "noteUntranslated": "Traduction incomplète : {{n}} texte(s) sont restés dans la langue du livre."
   }
 }

@@ -3,9 +3,11 @@ import { TranslatePipe } from '@ngx-translate/core';
 import { LucideAngularModule, Sparkles } from 'lucide-angular';
 import { Subscription } from 'rxjs';
 import { GameSystemService } from '../../services/game-system.service';
-import { ProposedSpell } from '../../services/spell.model';
+import { LanguageService } from '../../services/language.service';
+import { ProposedSpell, Spell } from '../../services/spell.model';
 import { TemplateField } from '../../services/template.model';
 import { summary } from '../spell-catalog.util';
+import { cantripLabel, harmonizeSpells } from '../spell-harmonize.util';
 import {
   ReadingChunk, RuleText, chunksFor, isInCatalogue, suggestedSections
 } from '../spell-proposal.util';
@@ -40,14 +42,18 @@ export class SpellProposalComponent implements OnInit, OnDestroy {
   readonly Sparkles = Sparkles;
 
   private readonly service = inject(GameSystemService);
+  private readonly language = inject(LanguageService);
 
   /** Règles affichées dans l'éditeur (enregistrées ou non). */
   @Input() rules: RuleText[] = [];
   @Input() systemName = '';
   /** Champs du modèle de sort, que l'IA remplit quand le texte donne leur valeur. */
   @Input() fields: TemplateField[] = [];
-  /** Sorts déjà dans le catalogue : jamais proposés une seconde fois. */
-  @Input() catalogue: { name: string }[] = [];
+  /**
+   * Sorts déjà dans le catalogue : jamais proposés une seconde fois. Leurs niveaux et leurs
+   * écoles servent aussi de modèle d'écriture aux sorts proposés.
+   */
+  @Input() catalogue: Spell[] = [];
 
   /** Sorts cochés que le parent ajoute au catalogue. */
   @Output() add = new EventEmitter<ProposedSpell[]>();
@@ -125,7 +131,12 @@ export class SpellProposalComponent implements OnInit, OnDestroy {
       avoid: [...this.catalogue.map(s => s.name), ...this.found.map(f => f.spell.name)].filter(n => n?.trim())
     }).subscribe({
       next: response => {
-        for (const spell of response.spells ?? []) {
+        // D'un morceau à l'autre, l'IA n'écrit pas un niveau ou une école de la même façon
+        // (« 1 », « Niveau 1 » ; « Tour », « Cantrip ») : une seule écriture, alignée sur le
+        // catalogue et sur les sorts déjà relevés.
+        const incoming = harmonizeSpells(response.spells ?? [], cantripLabel(this.language.current),
+          [...this.catalogue, ...this.found.map(f => f.spell)]).spells;
+        for (const spell of incoming) {
           if (this.found.some(f => this.key(f.spell.name) === this.key(spell.name))) continue;
           this.found.push({ spell, source: chunk.title });
           if (!this.isInCatalogue(spell.name)) this.selected.add(this.key(spell.name));

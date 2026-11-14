@@ -130,7 +130,7 @@
     "pageTitle": "Import a campaign",
     "back": "Back to the campaign",
     "title": "Import a campaign PDF",
-    "subtitle": "The AI proposes an arc → adventure → scene tree. You review and adjust it before creating anything.",
+    "subtitle": "The book is split into arcs, adventures and scenes from its table of contents, with its text as written. The AI adds a synopsis for each scene and the NPC sheets. You review and adjust before creating anything.",
     "importing": "Import in progress…",
     "choosePdf": "Choose a campaign PDF",
     "phaseExtracting": "Extracting text…",
@@ -173,8 +173,13 @@
     "chapter": "Adventure",
     "addArc": "Add an arc",
     "npcReviewTitle": "Detected NPCs and creatures ({{n}})",
-    "npcReviewHint": "Check the ones to create in the campaign (description taken from the book). Those already present in the campaign are greyed out and will not be recreated.",
+    "npcReviewHint": "Check the ones to create in the campaign (sheet written by the AI from the book). Those already present in the campaign are greyed out and will not be recreated.",
     "creating": "Creating…",
-    "createInCampaign": "Create in the campaign"
+    "createInCampaign": "Create in the campaign",
+    "noteSplitBookmarks": "Split from the table of contents of the PDF. The text of each scene is the text of the book, as written: you will find it in its GM notes.",
+    "noteSplitHeadings": "Split from the headings of the book. The text of each scene is the text of the book, as written: you will find it in its GM notes.",
+    "noteAiInterrupted": "The AI could not finish its work. The campaign is proposed with the text of the book, without translation or NPC sheets; each synopsis is the beginning of the text of its scene.",
+    "noteSkippedAids": "The AI did not answer for {{n}} batch(es) of scenes: their synopsis is the beginning of their text.",
+    "noteUntranslated": "Incomplete translation: {{n}} text(s) stayed in the language of the book."
   }
 }

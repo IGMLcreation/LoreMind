@@ -12,6 +12,7 @@ import com.loremind.infrastructure.web.mapper.TemplateFieldMapper;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.task.TaskExecutor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -31,25 +32,22 @@ public class GameSystemController {
 
     private static final Logger log = LoggerFactory.getLogger(GameSystemController.class);
 
-    /**
-     * Timeout SSE = durée TOTALE maximale de l'import (pas un timeout d'inactivité :
-     * les heartbeats ne le réarment pas). Un livre entier sur un modèle local peut
-     * largement dépasser 15 min → 60 min. La déconnexion du client reste détectée
-     * immédiatement par ailleurs (échec d'envoi → interruption de l'import).
-     */
-    private static final long IMPORT_SSE_TIMEOUT_MS = 60 * 60 * 1000L;
 
     private final GameSystemService gameSystemService;
     private final GameSystemMapper gameSystemMapper;
     private final TemplateFieldMapper templateFieldMapper;
     private final TaskExecutor taskExecutor;
     private final ObjectMapper objectMapper;
+    /** Durée totale maximale d'un import (secondes), cf. {@link ImportDeadline}. */
+    private final long importMaxDurationSeconds;
 
     public GameSystemController(GameSystemService gameSystemService,
                                 GameSystemMapper gameSystemMapper,
                                 TemplateFieldMapper templateFieldMapper,
                                 @Qualifier("applicationTaskExecutor") TaskExecutor taskExecutor,
-                                ObjectMapper objectMapper) {
+                                ObjectMapper objectMapper,
+                                @Value("${loremind.import.max-duration-seconds:14400}") long importMaxDurationSeconds) {
+        this.importMaxDurationSeconds = importMaxDurationSeconds;
         this.gameSystemService = gameSystemService;
         this.gameSystemMapper = gameSystemMapper;
         this.templateFieldMapper = templateFieldMapper;
@@ -134,7 +132,8 @@ public class GameSystemController {
             consumes = MediaType.MULTIPART_FORM_DATA_VALUE,
             produces = MediaType.TEXT_EVENT_STREAM_VALUE)
     public SseEmitter importRulesStream(@RequestParam("file") MultipartFile file) throws IOException {
-        SseEmitter emitter = new SseEmitter(IMPORT_SSE_TIMEOUT_MS);
+        ImportDeadline deadline = new ImportDeadline(importMaxDurationSeconds);
+        SseEmitter emitter = new SseEmitter(deadline.emitterTimeoutMs());
         if (file == null || file.isEmpty()) {
             sendImportError(emitter, new AtomicBoolean(false), "Fichier PDF vide.");
             return emitter;
@@ -149,25 +148,35 @@ public class GameSystemController {
         // amont (l'exception ClientGone remonte dans le doOnNext du WebClient →
         // annule la souscription → le Brain voit la coupure et stoppe le LLM).
         AtomicBoolean clientGone = new AtomicBoolean(false);
-        emitter.onTimeout(() -> {
-            // Timeout = durée totale dépassée, mais la connexion est encore vivante :
-            // on envoie une vraie erreur au navigateur AVANT de fermer (sinon le flux
-            // se termine en silence et l'UI reste figée sur la barre de progression).
-            sendImportError(emitter, clientGone,
-                    "L'import a dépassé la durée maximale autorisée et a été interrompu. "
-                            + "Réessayez avec un modèle plus rapide ou un PDF plus petit.");
-            clientGone.set(true);
-        });
+        // Dernier recours seulement (plus rien à envoyer : l'emitter est déjà terminé) :
+        // la durée maximale est vérifiée par `guard`, tant que le flux peut encore parler.
+        emitter.onTimeout(() -> clientGone.set(true));
         emitter.onError(e -> clientGone.set(true));
+        Runnable guard = () -> {
+            if (!clientGone.get() && deadline.expired()) {
+                log.warn("Import de règles (stream) interrompu : durée maximale dépassée.");
+                sendImportError(emitter, clientGone, deadline.message());
+                clientGone.set(true);
+            }
+        };
 
         taskExecutor.execute(() -> {
             try {
                 gameSystemService.importRulesFromPdfStreaming(
                         bytes, filename,
-                        progress -> sendImportEvent(emitter, clientGone, "progress", progress),
-                        () -> sendImportHeartbeat(emitter, clientGone),
-                        status -> sendImportEvent(emitter, clientGone, "status",
-                                Map.of("message", status != null ? status : "")),
+                        progress -> {
+                            guard.run();
+                            sendImportEvent(emitter, clientGone, "progress", progress);
+                        },
+                        () -> {
+                            guard.run();
+                            sendImportHeartbeat(emitter, clientGone);
+                        },
+                        status -> {
+                            guard.run();
+                            sendImportEvent(emitter, clientGone, "status",
+                                    Map.of("message", status != null ? status : ""));
+                        },
                         result -> {
                             sendImportEvent(emitter, clientGone, "done", result);
                             emitter.complete();

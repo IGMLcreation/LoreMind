@@ -1,5 +1,6 @@
 import { Spell } from '../services/spell.model';
 import { TemplateField } from '../services/template.model';
+import { compareLevels } from './spell-harmonize.util';
 
 /**
  * Catalogue de sorts : logique pure de l'onglet « Sorts » (recherche, filtres, tri, contrôle
@@ -86,14 +87,18 @@ export function isFiltering(filter: SpellFilter): boolean {
   return !!(filter.text.trim() || filter.level || filter.school);
 }
 
-/** Niveaux (ou écoles) présents dans le catalogue, sans doublon, dans l'ordre naturel. */
+/**
+ * Niveaux (ou écoles) présents dans le catalogue, sans doublon, dans l'ordre naturel ; pour
+ * les niveaux, les tours de magie passent avant le niveau 1.
+ */
 export function distinctValues(spells: Spell[], key: 'level' | 'school'): string[] {
-  return [...new Set(spells.map(s => clean(s[key])).filter(Boolean))].sort(NATURAL.compare);
+  return [...new Set(spells.map(s => clean(s[key])).filter(Boolean))]
+    .sort(key === 'level' ? compareLevels : NATURAL.compare);
 }
 
 /**
- * Catalogue rangé par niveau puis par nom (nouvelle liste). Les sorts sans niveau vont à la
- * fin ; à égalité, l'ordre d'origine est gardé.
+ * Catalogue rangé par niveau puis par nom (nouvelle liste). Les tours de magie viennent avant
+ * le niveau 1 et les sorts sans niveau vont à la fin ; à égalité, l'ordre d'origine est gardé.
  */
 export function sortByLevelThenName<T extends Spell>(spells: T[]): T[] {
   return spells
@@ -102,7 +107,7 @@ export function sortByLevelThenName<T extends Spell>(spells: T[]): T[] {
       const la = clean(a.spell.level);
       const lb = clean(b.spell.level);
       if (!la !== !lb) return la ? -1 : 1;
-      return NATURAL.compare(la, lb) || NATURAL.compare(clean(a.spell.name), clean(b.spell.name)) || a.index - b.index;
+      return compareLevels(la, lb) || NATURAL.compare(clean(a.spell.name), clean(b.spell.name)) || a.index - b.index;
     })
     .map(entry => entry.spell);
 }

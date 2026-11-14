@@ -4,10 +4,9 @@ Le MJ a déjà les règles de son système ; il veut en tirer un catalogue de so
 retaper. Le Core envoie UN morceau de règles (borné) et les champs du modèle de sort ; ce
 module ne fait que formuler le prompt.
 
-Un principe tient toute la fonction : le modèle RELÈVE, il n'écrit pas. Le nom du sort est
-celui du texte, la description est recopiée, et chaque sort cite un passage MOT POUR MOT :
-le Core vérifie que le nom et le passage se retrouvent dans le texte envoyé, et écarte le
-sort sinon.
+Un principe tient toute la fonction : le modèle DÉSIGNE, il n'écrit pas. Il rend le nom du
+sort tel qu'il est dans le texte, son niveau, son école, et les premiers mots de son bloc ;
+la description, elle, est reprise du texte par le code (cf. spell_location), mot pour mot.
 """
 
 
@@ -55,21 +54,28 @@ def spell_extraction_prompt(system_name: str, section_title: str, text: str,
         "Règles IMPÉRATIVES :\n"
         "- Réponds UNIQUEMENT par un objet JSON valide, sans texte autour.\n"
         '- Format exact : {"spells": [{"name": "…", "level": "…", "school": "…", '
-        '"description": "…", "values": {"Champ": "valeur"}, "excerpt": "…"}]}\n'
+        '"values": {"Champ": "valeur"}, "start": "…"}]}\n'
         '- "name" : le nom du sort, écrit EXACTEMENT comme dans le texte.\n'
-        '- "level" : son niveau, rang, cercle ou palier si le texte le donne (« 1 », « Tour de '
-        'magie », « Rang II »), sinon "".\n'
-        '- "school" : son école, sa liste ou sa tradition si le texte la donne, sinon "".\n'
-        '- "description" : ce que fait le sort, RECOPIÉ depuis le texte, en entier. Ne résume '
-        "pas, ne traduis pas, n'ajoute rien. Laisse de côté la ligne du nom et les valeurs déjà "
-        'rangées dans "level", "school" ou "values".\n'
-        '- "excerpt" : UNE phrase de la description de ce sort, COPIÉE MOT POUR MOT depuis le '
-        "texte (au moins 25 caractères), sans points de suspension ni guillemets ajoutés.\n"
+        '- "level" : son niveau si le texte le donne, sinon "". Écris-le TOUJOURS de la même '
+        "façon : un niveau numéroté par son SEUL nombre (« 1 », jamais « Niveau 1 » ni "
+        "« NIVEAU 1 ») ; un sort de niveau 0 (tour de magie, cantrip, sort mineur) par "
+        "« Tour de magie » si le texte est en français, « Cantrip » s'il est en anglais ; un "
+        "autre palier par le terme du texte (« Rang II »). N'y ajoute rien d'autre (ni zone, ni "
+        "type, ni durée).\n"
+        '- "school" : son école, sa liste ou sa tradition si le texte la donne, sinon "". Donne '
+        "son nom COURT, au singulier, sans « Sorts de » ni « École de » (« Foudre », pas « Sorts "
+        "de foudre »), écrit de la même façon pour tous les sorts de cette école. Si le titre de "
+        "la section ou un titre placé au-dessus du sort nomme l'école, c'est elle.\n"
+        '- "start" : les 4 à 8 PREMIERS MOTS du bloc de ce sort, COPIÉS MOT POUR MOT depuis le '
+        "texte, à partir de la ligne qui ouvre le sort (la ligne de son niveau si elle est juste "
+        "au-dessus de son nom, sinon la ligne de son nom).\n"
+        "- Ne recopie PAS la description du sort : l'application la reprend elle-même dans le "
+        "texte, mot pour mot. Ne résume rien, ne traduis rien.\n"
         "- N'invente aucun sort et ne complète pas avec ce que tu sais d'un autre jeu. Un sort "
         "seulement cité, sans que le texte décrive son effet, n'est pas relevé.\n"
         "- Ne relève pas les règles générales de magie (comment lancer un sort, ce que coûte la "
         "magie) : seulement les sorts eux-mêmes.\n"
         '- Si le texte ne décrit aucun sort, renvoie {"spells": []}.\n'
-        "- Garde la langue du texte : ne traduis ni les noms ni les descriptions.\n"
+        "- Garde la langue du texte : ne traduis pas les noms.\n"
         "Renvoie maintenant le JSON."
     )

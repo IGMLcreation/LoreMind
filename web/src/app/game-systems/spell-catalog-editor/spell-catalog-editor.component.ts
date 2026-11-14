@@ -4,6 +4,7 @@ import { TranslatePipe } from '@ngx-translate/core';
 import {
   LucideAngularModule, ArrowDownNarrowWide, ChevronDown, ChevronRight, Plus, Search, Sparkles, Trash2, WandSparkles, X
 } from 'lucide-angular';
+import { LanguageService } from '../../services/language.service';
 import { ProposedSpell } from '../../services/spell.model';
 import { TemplateField } from '../../services/template.model';
 import { TemplateFieldsEditorComponent } from '../../shared/template-fields-editor/template-fields-editor.component';
@@ -11,6 +12,7 @@ import {
   NO_FILTER, SpellDraft, SpellFilter, distinctValues, filterSpells, isFiltering, newSpell, sortByLevelThenName,
   summary, usableFields
 } from '../spell-catalog.util';
+import { cantripLabel, harmonizeSpells } from '../spell-harmonize.util';
 import { SpellProposalComponent } from '../spell-proposal/spell-proposal.component';
 import { RuleText, addProposedSpells } from '../spell-proposal.util';
 
@@ -48,6 +50,7 @@ export class SpellCatalogEditorComponent {
   readonly fieldSuggestions = FIELD_SUGGESTIONS;
 
   private readonly host: ElementRef<HTMLElement> = inject(ElementRef);
+  private readonly language = inject(LanguageService);
 
   /** Sorts du catalogue. La liste est remplacée (jamais modifiée sur place) à chaque ajout, retrait ou tri. */
   @Input() spells: SpellDraft[] = [];
@@ -67,6 +70,10 @@ export class SpellCatalogEditorComponent {
   filter: SpellFilter = { ...NO_FILTER };
   /** La proposition de sorts à partir des règles est-elle ouverte ? */
   proposing = false;
+  /** Nombre de sorts réécrits par la dernière harmonisation (message de confirmation). */
+  harmonized: number | null = null;
+  /** Dernier calcul de `harmonizable`, tant que niveaux et écoles n'ont pas bougé. */
+  private harmonizableCache: { signature: string; count: number } | null = null;
 
   selectView(view: SpellView): void {
     this.view = view;
@@ -102,6 +109,33 @@ export class SpellCatalogEditorComponent {
 
   clearFilter(): void {
     this.filter = { ...NO_FILTER };
+  }
+
+  // ─────────────── Niveaux et écoles écrits de la même façon ───────────────
+
+  /**
+   * Nombre de sorts dont le niveau ou l'école changerait à l'harmonisation (« Niveau 1 » →
+   * « 1 », « Cantrip » → « Tour de magie », « Sorts de foudre » → « Foudre »…). Le bouton
+   * n'apparaît que s'il y a quelque chose à faire.
+   */
+  get harmonizable(): number {
+    const signature = this.language.current + '\u0001'
+      + this.spells.map(s => `${s.level ?? ''}\u0002${s.school ?? ''}`).join('\u0001');
+    if (this.harmonizableCache?.signature !== signature) {
+      const count = harmonizeSpells(this.spells, cantripLabel(this.language.current)).changed;
+      this.harmonizableCache = { signature, count };
+    }
+    return this.harmonizableCache.count;
+  }
+
+  /** Réécrit niveaux et écoles d'une seule façon. Rien n'est enregistré avant l'enregistrement du système. */
+  harmonize(): void {
+    const { spells, changed } = harmonizeSpells(this.spells, cantripLabel(this.language.current));
+    if (!changed) return;
+    this.clearFilter();
+    this.spells = spells;
+    this.harmonized = changed;
+    this.spellsChange.emit(this.spells);
   }
 
   /** Nouveau sort en tête de liste, ouvert, le curseur dans son nom. */
@@ -152,6 +186,7 @@ export class SpellCatalogEditorComponent {
    * présents ne sont pas touchés ; rien n'est enregistré avant l'enregistrement du système.
    */
   onProposed(proposals: ProposedSpell[]): void {
+    this.harmonized = null;
     this.clearFilter();
     this.spells = addProposedSpells(this.spells, proposals);
     this.spellsChange.emit(this.spells);

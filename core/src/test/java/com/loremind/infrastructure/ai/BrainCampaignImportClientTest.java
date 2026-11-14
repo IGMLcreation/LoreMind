@@ -382,6 +382,89 @@ class BrainCampaignImportClientTest {
         assertTrue(c.error.get().getMessage().contains("interrompu"));
     }
 
+    // ---------- filet : campagne découpée avant les passes de l'IA ----------
+
+    private static final String EXTRACTED = "event:extracted\ndata:{\"arcs\":[{\"name\":\"Aventure principale\","
+            + "\"type\":\"LINEAR\",\"chapters\":[{\"name\":\"La crypte\",\"scenes\":[{\"name\":\"Entrée\","
+            + "\"description\":\"Une grille.\",\"gm_notes\":\"Texte du livre.\",\"rooms\":[]}]}]}],"
+            + "\"npcs\":[],\"split_method\":\"bookmarks\"}\n\n";
+
+    @Test
+    void erreur_du_brain_apres_le_decoupage_livre_la_campagne_avec_le_texte_du_livre() {
+        String sse = EXTRACTED + "event:error\ndata:{\"message\":\"fournisseur en panne\"}\n\n";
+        Collector c = new Collector();
+        c.invoke(clientReturning(sse));
+
+        assertNull(c.error.get(), "le découpage est livré : pas d'erreur");
+        assertNotNull(c.done.get());
+        var scene = c.done.get().arcs().get(0).chapters().get(0).scenes().get(0);
+        assertEquals("Entrée", scene.name());
+        assertEquals("Texte du livre.", scene.gmNotes());
+        assertTrue(c.done.get().npcs().isEmpty());
+        // Le compte rendu dit que l'IA n'a pas abouti, et d'où vient le découpage.
+        assertTrue(c.done.get().outcome().aiInterrupted());
+        assertEquals("bookmarks", c.done.get().outcome().splitMethod());
+    }
+
+    @Test
+    void done_porte_le_compte_rendu_de_l_import_par_la_structure() {
+        String sse = EXTRACTED + "event:done\ndata:{\"arcs\":[{\"name\":\"Solo\"}],\"npcs\":[],"
+                + "\"split_method\":\"headings\",\"source_language\":\"en\",\"untranslated\":4,\"skipped\":2}\n\n";
+        Collector c = new Collector();
+        c.invoke(clientReturning(sse));
+
+        var outcome = c.done.get().outcome();
+        assertEquals("headings", outcome.splitMethod());
+        assertEquals("en", outcome.sourceLanguage());
+        assertEquals(4, outcome.untranslated());
+        assertEquals(2, outcome.skippedAids());
+        assertFalse(outcome.aiInterrupted());
+    }
+
+    @Test
+    void done_sans_methode_de_decoupage_n_a_pas_de_compte_rendu() {
+        // Découpage par l'IA (PDF sans structure) : rien à signaler à la revue.
+        String sse = "event:done\ndata:" + doneJson() + "\n\n";
+        Collector c = new Collector();
+        c.invoke(clientReturning(sse));
+
+        assertNull(c.done.get().outcome());
+    }
+
+    @Test
+    void flux_coupe_apres_le_decoupage_livre_la_campagne_avec_le_texte_du_livre() {
+        String sse = EXTRACTED + "event:progress\ndata:{\"current\":1,\"total\":3}\n\n";
+        Collector c = new Collector();
+        c.invoke(clientReturning(sse));
+
+        assertNull(c.error.get());
+        assertNotNull(c.done.get());
+        assertEquals("La crypte", c.done.get().arcs().get(0).chapters().get(0).name());
+    }
+
+    @Test
+    void done_remplace_le_decoupage_par_la_campagne_complete() {
+        String sse = EXTRACTED + "event:done\ndata:" + doneJson() + "\n\n";
+        Collector c = new Collector();
+        c.invoke(clientReturning(sse));
+
+        assertNull(c.error.get());
+        assertEquals("Acte I", c.done.get().arcs().get(0).name());
+        assertEquals(1, c.done.get().npcs().size());
+    }
+
+    @Test
+    void decoupage_vide_ne_sert_pas_de_filet() {
+        String sse = "event:extracted\ndata:{\"arcs\":[],\"npcs\":[]}\n\n"
+                + "event:error\ndata:{\"message\":\"rien à livrer\"}\n\n";
+        Collector c = new Collector();
+        c.invoke(clientReturning(sse));
+
+        assertNull(c.done.get());
+        assertNotNull(c.error.get());
+        assertTrue(c.error.get().getMessage().contains("rien à livrer"));
+    }
+
     // ---------- erreur de transport ----------------------------------------
 
     @Test

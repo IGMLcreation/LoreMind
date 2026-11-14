@@ -676,7 +676,7 @@
     "pageTitle": "Import a campaign",
     "back": "Back to the campaign",
     "title": "Import a campaign PDF",
-    "subtitle": "The AI proposes an arc → adventure → scene tree. You review and adjust it before creating anything.",
+    "subtitle": "The book is split into arcs, adventures and scenes from its table of contents, with its text as written. The AI adds a synopsis for each scene and the NPC sheets. You review and adjust before creating anything.",
     "importing": "Import in progress…",
     "choosePdf": "Choose a campaign PDF",
     "phaseExtracting": "Extracting text…",
@@ -719,9 +719,14 @@
     "chapter": "Adventure",
     "addArc": "Add an arc",
     "npcReviewTitle": "Detected NPCs and creatures ({{n}})",
-    "npcReviewHint": "Check the ones to create in the campaign (description taken from the book). Those already present in the campaign are greyed out and will not be recreated.",
+    "npcReviewHint": "Check the ones to create in the campaign (sheet written by the AI from the book). Those already present in the campaign are greyed out and will not be recreated.",
     "creating": "Creating…",
-    "createInCampaign": "Create in the campaign"
+    "createInCampaign": "Create in the campaign",
+    "noteSplitBookmarks": "Split from the table of contents of the PDF. The text of each scene is the text of the book, as written: you will find it in its GM notes.",
+    "noteSplitHeadings": "Split from the headings of the book. The text of each scene is the text of the book, as written: you will find it in its GM notes.",
+    "noteAiInterrupted": "The AI could not finish its work. The campaign is proposed with the text of the book, without translation or NPC sheets; each synopsis is the beginning of the text of its scene.",
+    "noteSkippedAids": "The AI did not answer for {{n}} batch(es) of scenes: their synopsis is the beginning of their text.",
+    "noteUntranslated": "Incomplete translation: {{n}} text(s) stayed in the language of the book."
   },
   "chapterCreate": {
     "titleQuest": "Create a new adventure",
@@ -1266,7 +1271,7 @@
     "rulesHint": "One section = one theme. The AI will automatically inject the relevant sections based on what it generates (combat → Combat/Monsters, NPC → Classes, arc → Lore/Factions).",
     "importButton": "Import a rules PDF",
     "importInProgress": "Importing…",
-    "importHint": "The AI suggests a breakdown into sections — you review it before saving.",
+    "importHint": "The book is split into sections following its table of contents — you review it before saving.",
     "sectionsFound": "Sections found: {{titles}}",
     "sectionTitlePlaceholder": "Section name (e.g. Combat)",
     "removeSection": "Remove this section",
@@ -1337,7 +1342,15 @@
     "sectionSize": "{{count}} chars",
     "needsName": "Give the system a name to save it.",
     "invalidFields": "This sheet has a field with no name or a duplicate: fix it to save.",
-    "saveFailed": "Saving failed. Your changes are still on screen: try again."
+    "saveFailed": "Saving failed. Your changes are still on screen: try again.",
+    "importPartlyTranslated": "Translation incomplete: {{count}} of {{total}} section(s) could not be translated and keep their original text in the {{target}} tab ({{titles}}).",
+    "importNotTranslated": "The translation to the {{target}} tab did not complete: only the {{source}} tab is filled. The app and the AI use these rules in both languages.",
+    "sectionEdit": "Edit",
+    "sectionDone": "Done",
+    "sectionEmpty": "Empty section — click to write its rules.",
+    "sectionEditHint": "Markdown formatting: ### subheading, **bold**, - list, | table |. Click Done to read the result.",
+    "importSplitBookmarks": "Sections taken from the PDF's table of contents, without AI: their titles are those of the book.",
+    "importSplitHeadings": "Sections found from the book's headings, without AI: their titles are those of the book."
   },
   "ollamaModelManager": {
     "installedModels": "Installed models",
@@ -3611,13 +3624,16 @@
       "foundIntro": "Tick the spells to add to the catalogue. Existing spells are left untouched, and nothing is saved until you save the system.",
       "already": "already in the catalogue",
       "source": "from “{{section}}”",
-      "reviewHint": "The name and a passage of each spell were found in your rules. The description and values are picked out by the AI: review them after adding.",
+      "reviewHint": "The description of each spell is taken from your rules, word for word. The level, school and field values are picked out by the AI: review them after adding.",
       "droppedOne": "1 spell was discarded: its name or the quoted passage was not found in your rules.",
       "droppedMany": "{{count}} spells were discarded: their name or the quoted passage was not found in your rules.",
       "add": "Add the ticked spells ({{count}})",
       "added": "{{count}} spell(s) added at the end of the catalogue. Review them, then save the system.",
       "close": "Close the suggestion"
-    }
+    },
+    "harmonize": "Harmonize levels and schools ({{count}})",
+    "harmonizeTitle": "Writes levels and schools one single way: “Level 1” becomes “1”, “Tour de magie” becomes “Cantrip”, “Fire spells” becomes “Fire”.",
+    "harmonized": "{{count}} spell(s) rewritten: levels and schools are now written one single way. Save to keep."
   },
   "sheetSpells": {
     "title": "Known spells",

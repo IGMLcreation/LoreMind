@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { parseSseStream, sseFetch, SseEvent } from './sse.util';
+import { firstValueFrom, throwError } from 'rxjs';
+import { isNetworkError, parseSseStream, replaceNetworkError, sseFetch, SseEvent } from './sse.util';
 
 /** Construit un ReadableStream à partir d'une chaîne (un seul chunk). */
 function streamFrom(text: string): ReadableStream<Uint8Array> {
@@ -108,5 +109,25 @@ describe('sseFetch', () => {
     const sub = sseFetch('/x', {}, async () => undefined).subscribe();
     sub.unsubscribe();
     expect(abortedSignal?.aborted).toBe(true);
+  });
+});
+
+describe('replaceNetworkError', () => {
+  const readable = () => 'Import interrompu.';
+
+  it('reconnaît une coupure réseau quel que soit le texte du navigateur', () => {
+    expect(isNetworkError(new TypeError('Error in input stream'))).toBe(true);
+    expect(isNetworkError(new TypeError('Failed to fetch'))).toBe(true);
+    expect(isNetworkError(new Error('HTTP 502'))).toBe(false);
+  });
+
+  it('remplace le texte brut du navigateur par un message lisible', async () => {
+    const failing = throwError(() => new TypeError('Error in input stream')).pipe(replaceNetworkError(readable));
+    await expect(firstValueFrom(failing)).rejects.toThrow('Import interrompu.');
+  });
+
+  it("laisse passer une erreur déjà parlante (message du serveur)", async () => {
+    const failing = throwError(() => new Error('Le fournisseur IA a refusé la clé.')).pipe(replaceNetworkError(readable));
+    await expect(firstValueFrom(failing)).rejects.toThrow('Le fournisseur IA a refusé la clé.');
   });
 });

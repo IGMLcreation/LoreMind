@@ -8,11 +8,14 @@ import {
   LucideAngularModule, LucideIconData, Save, ArrowLeft, Dices, Plus, Trash2, ChevronDown, ChevronRight, Upload,
   Sparkles, Info, BookOpen, LayoutTemplate, Search, WandSparkles
 } from 'lucide-angular';
+import { Check, Pencil } from 'lucide-angular';
+import { MarkdownPipe } from '../../shared/markdown.pipe';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { GameSystemService } from '../../services/game-system.service';
 import { SheetFieldProposal, SheetKind } from '../../services/game-system.model';
 import { FieldType, TemplateField } from '../../services/template.model';
 import { addProposedFields, isAlreadyInSheet, rulesForProposal } from '../sheet-proposal.util';
+import { importTranslation } from '../rules-import.util';
 import { TemplateFieldsEditorComponent } from '../../shared/template-fields-editor/template-fields-editor.component';
 import { SpellCatalogEditorComponent, SpellView } from '../spell-catalog-editor/spell-catalog-editor.component';
 import { SpellDraft, firstUnnamedSpell, hasInvalidField, toDraft, toPayload } from '../spell-catalog.util';
@@ -36,6 +39,11 @@ interface RuleSection {
   title: string;
   content: string;
   collapsed: boolean;
+  /**
+   * Vrai : le texte brut (markdown) est ouvert dans une zone de saisie. Faux : la section se
+   * lit mise en forme. Une section qui a du texte s'ouvre en lecture, une section vide en saisie.
+   */
+  editing: boolean;
 }
 
 /**
@@ -66,6 +74,11 @@ const SHEET_KINDS: SheetKind[] = ['character', 'npc', 'enemy'];
 
 /** Au-delà, les sections s'ouvrent repliées : un livre importé en compte vite cinquante. */
 const COLLAPSE_ABOVE = 5;
+/** Note d'import selon la façon dont le livre a été découpé (rien à dire quand c'est l'IA). */
+const SPLIT_NOTES: Record<string, string> = {
+  bookmarks: 'gameSystemEdit.importSplitBookmarks',
+  headings: 'gameSystemEdit.importSplitHeadings'
+};
 
 /**
  * Proposition de champs pour une fiche, tirée des règles par l'IA. `fields` vaut null
@@ -86,7 +99,7 @@ const emptyProposal = (): SheetProposalState =>
 
 @Component({
     selector: 'app-game-system-edit',
-    imports: [FormsModule, NgTemplateOutlet, LucideAngularModule, TranslatePipe, TemplateFieldsEditorComponent,
+    imports: [FormsModule, NgTemplateOutlet, LucideAngularModule, TranslatePipe, MarkdownPipe, TemplateFieldsEditorComponent,
       SpellCatalogEditorComponent],
     templateUrl: './game-system-edit.component.html',
     styleUrls: ['./game-system-edit.component.scss']
@@ -97,6 +110,8 @@ export class GameSystemEditComponent implements OnInit, OnDestroy {
   readonly Dices = Dices;
   readonly Plus = Plus;
   readonly Trash2 = Trash2;
+  readonly Pencil = Pencil;
+  readonly Check = Check;
   readonly ChevronDown = ChevronDown;
   readonly ChevronRight = ChevronRight;
   readonly Upload = Upload;
@@ -298,13 +313,13 @@ export class GameSystemEditComponent implements OnInit, OnDestroy {
   addSuggested(title: string): void {
     if (this.isSectionUsed(title)) return;
     this.sectionFilter = '';
-    this.sections.push({ title, content: '', collapsed: false });
+    this.sections.push({ title, content: '', collapsed: false, editing: true });
   }
 
   /** Ajoute une section vierge (titre à remplir). */
   addBlank(): void {
     this.sectionFilter = '';
-    this.sections.push({ title: '', content: '', collapsed: false });
+    this.sections.push({ title: '', content: '', collapsed: false, editing: true });
   }
 
   // --- Import d'un PDF de règles -------------------------------------------
@@ -349,7 +364,8 @@ export class GameSystemEditComponent implements OnInit, OnDestroy {
         } else if (ev.type === 'status') {
           this.importStatus = ev.message;
         } else if (ev.type === 'done') {
-          this.finishImport(ev.sections, ev.pageCount, ev.ocrPageCount, ev.sectionsByLanguage, ev.sourceLanguage);
+          this.finishImport(ev.sections, ev.pageCount, ev.ocrPageCount, ev.sectionsByLanguage, ev.sourceLanguage,
+            ev.untranslatedTitles ?? [], ev.splitMethod);
         }
       },
       error: (err: Error) => {
@@ -362,7 +378,8 @@ export class GameSystemEditComponent implements OnInit, OnDestroy {
   }
 
   private finishImport(sections: Record<string, string>, pageCount: number, ocrPageCount: number,
-                       byLanguage?: Record<string, Record<string, string>>, sourceLanguage?: string | null): void {
+                       byLanguage?: Record<string, Record<string, string>>, sourceLanguage?: string | null,
+                       untranslated: string[] = [], splitMethod?: string | null): void {
     this.resetImportProgress();
     // Règles en deux langues (Brain récent) : chaque version va dans son onglet ; sinon,
     // les sections vont dans l'onglet affiché (comportement historique).
@@ -388,14 +405,33 @@ export class GameSystemEditComponent implements OnInit, OnDestroy {
       pages: pageCount,
       ocr
     });
-    const translatedLangs = this.rulesLangs.filter(l => l !== sourceLanguage && (byLanguage?.[l] && Object.keys(byLanguage[l]).length));
-    if (bilingual && sourceLanguage && translatedLangs.length) {
-      this.importNote += ' ' + this.translate.instant('gameSystemEdit.importTranslated', {
-        source: this.translate.instant('gameSystemEdit.lang.' + sourceLanguage),
-        target: translatedLangs.map(l => this.translate.instant('gameSystemEdit.lang.' + l)).join(', ')
-      });
-    }
+    // Livre découpé par sa propre structure, sans IA : on le dit, les titres sont ceux du livre.
+    const splitKey = SPLIT_NOTES[splitMethod ?? ''];
+    if (splitKey) this.importNote += ' ' + this.translate.instant(splitKey);
+    const translationNote = this.importTranslationNote(byLanguage, sourceLanguage, untranslated);
+    if (translationNote) this.importNote += ' ' + translationNote;
     this.importNote += ' ' + this.translate.instant('gameSystemEdit.importSheetHint');
+  }
+
+  /**
+   * Ce que l'import dit de la traduction : faite, faite en partie (des sections gardent leur
+   * texte d'origine) ou non aboutie (seul l'onglet de la langue du livre est rempli).
+   */
+  private importTranslationNote(byLanguage: Record<string, Record<string, string>> | undefined,
+                                sourceLanguage: string | null | undefined, untranslated: string[]): string {
+    const outcome = importTranslation(byLanguage, sourceLanguage, untranslated, this.rulesLangs);
+    if (outcome.kind === 'none') return '';
+    const langName = (l: string) => this.translate.instant('gameSystemEdit.lang.' + l);
+    const source = langName(outcome.source);
+    const target = outcome.targets.map(langName).join(', ');
+    if (outcome.kind === 'failed') {
+      return this.translate.instant('gameSystemEdit.importNotTranslated', { source, target });
+    }
+    const translated = this.translate.instant('gameSystemEdit.importTranslated', { source, target });
+    if (outcome.kind === 'translated') return translated;
+    return translated + ' ' + this.translate.instant('gameSystemEdit.importPartlyTranslated', {
+      count: outcome.count, total: outcome.total, target, titles: outcome.titles
+    });
   }
 
   /** Nombre de sections non vides d'une langue (badge de l'onglet). */
@@ -563,7 +599,7 @@ export class GameSystemEditComponent implements OnInit, OnDestroy {
         existing.content = `${existing.content.trim()}\n\n${content}`.trim();
         existing.collapsed = false;
       } else {
-        target.push({ title, content, collapsed: false });
+        target.push({ title, content, collapsed: false, editing: false });
       }
       count++;
     }
@@ -618,6 +654,18 @@ export class GameSystemEditComponent implements OnInit, OnDestroy {
 
   toggleCollapse(section: RuleSection): void {
     section.collapsed = !section.collapsed;
+  }
+
+  /**
+   * Passe une section de la lecture à la saisie, ou l'inverse. En ouvrant la saisie, le
+   * curseur va dans la zone de texte de la carte.
+   */
+  toggleEdit(section: RuleSection, card?: HTMLElement): void {
+    section.editing = !section.editing;
+    section.collapsed = false;
+    if (section.editing && card) {
+      setTimeout(() => card.querySelector<HTMLTextAreaElement>('textarea.section-content')?.focus());
+    }
   }
 
   submit(): void {
@@ -714,6 +762,7 @@ export class GameSystemEditComponent implements OnInit, OnDestroy {
     const flush = () => {
       if (current) {
         current.content = buffer.join('\n').trim();
+        current.editing = !current.content;
         sections.push(current);
       }
       buffer.length = 0;
@@ -726,7 +775,7 @@ export class GameSystemEditComponent implements OnInit, OnDestroy {
       const match = line.match(/^##\s+(\S.*)$/);
       if (match) {
         flush();
-        current = { title: match[1].trim(), content: '', collapsed: false };
+        current = { title: match[1].trim(), content: '', collapsed: false, editing: false };
       } else if (current) {
         buffer.push(line);
       }

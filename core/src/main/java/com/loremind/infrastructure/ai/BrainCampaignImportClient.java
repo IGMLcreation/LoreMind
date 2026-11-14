@@ -7,11 +7,14 @@ import com.loremind.domain.campaigncontext.generation.CampaignImportProposal;
 import com.loremind.domain.campaigncontext.generation.CampaignImportProposal.ArcProposal;
 import com.loremind.domain.campaigncontext.generation.CampaignImportProposal.ChapterProposal;
 import com.loremind.domain.campaigncontext.generation.CampaignImportProposal.NpcProposal;
+import com.loremind.domain.campaigncontext.generation.CampaignImportProposal.Outcome;
 import com.loremind.domain.campaigncontext.generation.CampaignImportProposal.RoomProposal;
 import com.loremind.domain.campaigncontext.generation.CampaignImportProposal.SceneProposal;
 import com.loremind.domain.campaigncontext.ports.exceptions.CampaignImportException;
 import com.loremind.domain.campaigncontext.ports.CampaignPdfImporter;
 import com.loremind.infrastructure.web.config.UserLanguageHolder;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.http.MediaType;
@@ -36,10 +39,14 @@ import java.util.function.Consumer;
 @Component
 public class BrainCampaignImportClient implements CampaignPdfImporter {
 
+    private static final Logger log = LoggerFactory.getLogger(BrainCampaignImportClient.class);
+
     private static final ParameterizedTypeReference<ServerSentEvent<String>> SSE_STRING_TYPE =
             new ParameterizedTypeReference<>() {};
     /** Champ JSON répété du proposal d'arbre (arc/chapitre/scène/salle/PNJ). */
     private static final String FIELD_DESCRIPTION = "description";
+    /** Champ JSON : façon dont le livre a été découpé (table des matières, titres). */
+    private static final String FIELD_SPLIT_METHOD = "split_method";
 
     private final WebClient webClient;
     private final BrainSseImportSupport sse;
@@ -93,12 +100,28 @@ public class BrainCampaignImportClient implements CampaignPdfImporter {
         int[] pageCount = {0};
         int[] ocrPageCount = {0};
         boolean[] terminated = {false};
-        ImportCallbacks callbacks = new ImportCallbacks(onProgress, onHeartbeat, onStatus, onDone, onError);
+        // Campagne découpée d'après la structure du livre, reçue AVANT les passes de l'IA
+        // (évènement `extracted`) : elle porte déjà le texte du livre. Si la suite échoue
+        // (aides ou traduction en panne, flux coupé), on la livre telle quelle plutôt que de
+        // perdre tout l'import : synopsis, fiches de PNJ et traduction sont un plus.
+        CampaignImportProposal[] extracted = {null};
+        Consumer<Throwable> onFailure = error -> {
+            CampaignImportProposal kept = extracted[0];
+            if (kept == null) {
+                onError.accept(error);
+                return;
+            }
+            extracted[0] = null;
+            log.warn("Import de campagne : passes de l'IA interrompues ({}) — campagne livrée avec "
+                    + "le texte du livre.", error.getMessage());
+            onDone.accept(kept);
+        };
+        ImportCallbacks callbacks = new ImportCallbacks(onProgress, onHeartbeat, onStatus, onDone, onFailure);
 
         sse.runStream(
                 flux, importTimeoutSeconds, terminated,
-                event -> handleEvent(event, pageCount, ocrPageCount, terminated, callbacks),
-                onError, CampaignImportException::new);
+                event -> handleEvent(event, pageCount, ocrPageCount, terminated, extracted, callbacks),
+                onFailure, CampaignImportException::new);
     }
 
     private void handleEvent(
@@ -106,6 +129,7 @@ public class BrainCampaignImportClient implements CampaignPdfImporter {
             int[] pageCount,
             int[] ocrPageCount,
             boolean[] terminated,
+            CampaignImportProposal[] extracted,
             ImportCallbacks callbacks) {
 
         String event = ssEvent.event();
@@ -156,11 +180,33 @@ public class BrainCampaignImportClient implements CampaignPdfImporter {
                     node.path("chapter_count").asInt(),
                     node.path("scene_count").asInt(),
                     node.path("npc_count").asInt()));
+        } else if ("extracted".equals(event)) {
+            List<ArcProposal> arcs = toArcs(node.path("arcs"));
+            if (!arcs.isEmpty()) {
+                // Livrée seulement si la suite échoue : les passes de l'IA n'auront pas abouti.
+                extracted[0] = new CampaignImportProposal(arcs, toNpcs(node.path("npcs")),
+                        new Outcome(node.path(FIELD_SPLIT_METHOD).asText(null), null, 0, 0, true));
+            }
         } else if ("done".equals(event)) {
             terminated[0] = true;
+            extracted[0] = null;
             callbacks.onDone().accept(new CampaignImportProposal(
-                    toArcs(node.path("arcs")), toNpcs(node.path("npcs"))));
+                    toArcs(node.path("arcs")), toNpcs(node.path("npcs")), toOutcome(node)));
         }
+    }
+
+    /** Compte rendu de l'import par la structure du livre ; null si l'IA a fait le découpage. */
+    private static Outcome toOutcome(JsonNode done) {
+        String method = done.path(FIELD_SPLIT_METHOD).asText(null);
+        if (method == null || method.isBlank()) {
+            return null;
+        }
+        return new Outcome(
+                method,
+                done.path("source_language").asText(null),
+                done.path("untranslated").asInt(),
+                done.path("skipped").asInt(),
+                false);
     }
 
     // --- Parsing de l'arbre --------------------------------------------------

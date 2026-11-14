@@ -51,6 +51,9 @@
         <p class="review-summary">
           <span [innerHTML]="'campaignImport.summaryToCreate' | translate:{ arcs: arcCount, chapters: chapterCount, scenes: sceneCount }"></span>@if (npcs.length > 0) {<span [innerHTML]="'campaignImport.summaryNpcs' | translate:{ npcs: npcCount }"></span>}<span [innerHTML]="'campaignImport.summaryHint' | translate"></span>
         </p>
+        @for (note of importNotes; track note) {
+          <p class="import-note">{{ note }}</p>
+        }
       </div>
       <div class="tree">
         <!-- Arc -->
@@ -162,8 +165,9 @@
                                   <div class="room-row">
                                     <input type="text" class="room-name" [(ngModel)]="room.name"
                                       [name]="'room-' + ai + '-' + ci + '-' + si + '-' + ri" [placeholder]="'campaignImport.roomPlaceholder' | translate" />
-                                    <input type="text" class="room-field" [(ngModel)]="room.description"
-                                      [name]="'room-desc-' + ai + '-' + ci + '-' + si + '-' + ri" [placeholder]="'common.description' | translate" />
+                                    <!-- Zone de texte : la description d'une salle est le texte du livre (plusieurs paragraphes). -->
+                                    <textarea class="room-field room-desc" [(ngModel)]="room.description" rows="1"
+                                      [name]="'room-desc-' + ai + '-' + ci + '-' + si + '-' + ri" [placeholder]="'common.description' | translate"></textarea>
                                     <input type="text" class="room-field" [(ngModel)]="room.enemies"
                                       [name]="'room-en-' + ai + '-' + ci + '-' + si + '-' + ri" [placeholder]="'campaignImport.enemiesPlaceholder' | translate" />
                                     <input type="text" class="room-field" [(ngModel)]="room.loot"

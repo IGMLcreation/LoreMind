@@ -676,7 +676,7 @@
     "pageTitle": "Importer une campagne",
     "back": "Retour à la campagne",
     "title": "Importer un PDF de campagne",
-    "subtitle": "L'IA propose une arborescence arc → aventure → scène. Vous la révisez et l'ajustez avant de créer quoi que ce soit.",
+    "subtitle": "Le livre est découpé en arcs, aventures et scènes d'après sa table des matières, avec son texte tel qu'il est écrit. L'IA y ajoute un synopsis par scène et les fiches des PNJ. Vous révisez et ajustez avant de créer quoi que ce soit.",
     "importing": "Import en cours…",
     "choosePdf": "Choisir un PDF de campagne",
     "phaseExtracting": "Extraction du texte…",
@@ -719,9 +719,14 @@
     "chapter": "Aventure",
     "addArc": "Ajouter un arc",
     "npcReviewTitle": "PNJ et créatures détectés ({{n}})",
-    "npcReviewHint": "Cochez ceux à créer dans la campagne (description issue du livre). Ceux déjà présents dans la campagne sont grisés et ne seront pas recréés.",
+    "npcReviewHint": "Cochez ceux à créer dans la campagne (fiche rédigée par l'IA d'après le livre). Ceux déjà présents dans la campagne sont grisés et ne seront pas recréés.",
     "creating": "Création…",
-    "createInCampaign": "Créer dans la campagne"
+    "createInCampaign": "Créer dans la campagne",
+    "noteSplitBookmarks": "Découpage d'après la table des matières du PDF. Le texte de chaque scène est celui du livre, tel qu'il est écrit : vous le trouvez dans ses Notes MJ.",
+    "noteSplitHeadings": "Découpage d'après les titres du livre. Le texte de chaque scène est celui du livre, tel qu'il est écrit : vous le trouvez dans ses Notes MJ.",
+    "noteAiInterrupted": "L'IA n'a pas pu terminer son travail. La campagne est proposée avec le texte du livre, sans traduction ni fiches de PNJ ; chaque synopsis reprend le début du texte de sa scène.",
+    "noteSkippedAids": "L'IA n'a pas répondu pour {{n}} lot(s) de scènes : leur synopsis reprend le début de leur texte.",
+    "noteUntranslated": "Traduction incomplète : {{n}} texte(s) sont restés dans la langue du livre."
   },
   "chapterCreate": {
     "titleQuest": "Créer une nouvelle aventure",
@@ -1266,7 +1271,7 @@
     "rulesHint": "Une section = un thème. L'IA injectera automatiquement les sections pertinentes selon ce qu'elle génère (combat → Combat/Monstres, PNJ → Classes, arc → Lore/Factions).",
     "importButton": "Importer un PDF de règles",
     "importInProgress": "Import en cours…",
-    "importHint": "L'IA propose un découpage en sections — vous révisez avant d'enregistrer.",
+    "importHint": "Le livre est découpé en sections d'après sa table des matières — vous révisez avant d'enregistrer.",
     "sectionsFound": "Sections trouvées : {{titles}}",
     "sectionTitlePlaceholder": "Nom de la section (ex: Combat)",
     "removeSection": "Supprimer cette section",
@@ -1337,7 +1342,15 @@
     "sectionSize": "{{count}} car.",
     "needsName": "Donnez un nom au système pour l'enregistrer.",
     "invalidFields": "Cette fiche contient un champ sans nom ou en double : corrigez-le pour enregistrer.",
-    "saveFailed": "L'enregistrement a échoué. Vos modifications sont toujours à l'écran : réessayez."
+    "saveFailed": "L'enregistrement a échoué. Vos modifications sont toujours à l'écran : réessayez.",
+    "importPartlyTranslated": "Traduction incomplète : {{count}} section(s) sur {{total}} n'ont pas pu être traduites et gardent leur texte d'origine dans l'onglet {{target}} ({{titles}}).",
+    "importNotTranslated": "La traduction vers l'onglet {{target}} n'a pas abouti : seul l'onglet {{source}} est rempli. L'appli et l'IA utilisent ces règles dans les deux langues.",
+    "sectionEdit": "Modifier",
+    "sectionDone": "Terminer",
+    "sectionEmpty": "Section vide — cliquez pour écrire ses règles.",
+    "sectionEditHint": "Mise en forme markdown : ### sous-titre, **gras**, - liste, | tableau |. Cliquez sur Terminer pour relire le résultat.",
+    "importSplitBookmarks": "Sections reprises de la table des matières du PDF, sans IA : leurs titres sont ceux du livre.",
+    "importSplitHeadings": "Sections repérées d'après les titres du livre, sans IA : leurs titres sont ceux du livre."
   },
   "ollamaModelManager": {
     "installedModels": "Modèles installés",
@@ -3611,13 +3624,16 @@
       "foundIntro": "Cochez les sorts à ajouter au catalogue. Les sorts existants ne sont pas modifiés, et rien n'est enregistré tant que vous n'enregistrez pas le système.",
       "already": "déjà dans le catalogue",
       "source": "d'après « {{section}} »",
-      "reviewHint": "Le nom et un passage de chaque sort ont été retrouvés dans vos règles. La description et les valeurs sont relevées par l'IA : relisez-les après l'ajout.",
+      "reviewHint": "La description de chaque sort est reprise de vos règles, mot pour mot. Le niveau, l'école et les valeurs des champs sont relevés par l'IA : relisez-les après l'ajout.",
       "droppedOne": "1 sort a été écarté : son nom ou le passage cité ne figurait pas dans vos règles.",
       "droppedMany": "{{count}} sorts ont été écartés : leur nom ou le passage cité ne figurait pas dans vos règles.",
       "add": "Ajouter les sorts cochés ({{count}})",
       "added": "{{count}} sort(s) ajouté(s) à la fin du catalogue. Relisez-les, puis enregistrez le système.",
       "close": "Fermer la proposition"
-    }
+    },
+    "harmonize": "Harmoniser niveaux et écoles ({{count}})",
+    "harmonizeTitle": "Écrit les niveaux et les écoles d'une seule façon : « Niveau 1 » devient « 1 », « Cantrip » ou « Tour » devient « Tour de magie », « Sorts de foudre » devient « Foudre ».",
+    "harmonized": "{{count}} sort(s) réécrit(s) : niveaux et écoles s'écrivent maintenant d'une seule façon. Enregistrez pour conserver."
   },
   "sheetSpells": {
     "title": "Sorts connus",

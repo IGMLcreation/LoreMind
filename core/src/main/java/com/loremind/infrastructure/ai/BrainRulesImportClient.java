@@ -7,6 +7,8 @@ import com.loremind.domain.gamesystemcontext.RulesImportResult;
 import com.loremind.domain.gamesystemcontext.ports.exceptions.RulesImportException;
 import com.loremind.domain.gamesystemcontext.ports.RulesPdfImporter;
 import com.loremind.infrastructure.web.config.UserLanguageHolder;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.ParameterizedTypeReference;
@@ -46,6 +48,8 @@ import java.util.function.Consumer;
  */
 @Component
 public class BrainRulesImportClient implements RulesPdfImporter {
+
+    private static final Logger log = LoggerFactory.getLogger(BrainRulesImportClient.class);
 
     private static final ParameterizedTypeReference<ServerSentEvent<String>> SSE_STRING_TYPE =
             new ParameterizedTypeReference<>() {};
@@ -153,12 +157,27 @@ public class BrainRulesImportClient implements RulesPdfImporter {
         int[] pageCount = {0};
         int[] ocrPageCount = {0};
         boolean[] terminated = {false};
-        ImportCallbacks callbacks = new ImportCallbacks(onProgress, onHeartbeat, onStatus, onDone, onError);
+        // Règles extraites, reçues AVANT la traduction (évènement `extracted`). Si la suite
+        // échoue (traduction en panne, flux coupé), on les livre dans leur langue d'origine
+        // plutôt que de perdre tout l'import : la traduction est un plus, pas une condition.
+        RulesImportResult[] extracted = {null};
+        Consumer<Throwable> onFailure = error -> {
+            RulesImportResult kept = extracted[0];
+            if (kept == null) {
+                onError.accept(error);
+                return;
+            }
+            extracted[0] = null;
+            log.warn("Import de règles : traduction interrompue ({}) — règles livrées dans leur "
+                    + "langue d'origine.", error.getMessage());
+            onDone.accept(kept);
+        };
+        ImportCallbacks callbacks = new ImportCallbacks(onProgress, onHeartbeat, onStatus, onDone, onFailure);
 
         sse.runStream(
                 flux, importTimeoutSeconds, terminated,
-                event -> handleEvent(event, pageCount, ocrPageCount, terminated, callbacks),
-                onError, RulesImportException::new);
+                event -> handleEvent(event, pageCount, ocrPageCount, terminated, extracted, callbacks),
+                onFailure, RulesImportException::new);
     }
 
     private void handleEvent(
@@ -166,6 +185,7 @@ public class BrainRulesImportClient implements RulesPdfImporter {
             int[] pageCount,
             int[] ocrPageCount,
             boolean[] terminated,
+            RulesImportResult[] extracted,
             ImportCallbacks callbacks) {
 
         String event = ssEvent.event();
@@ -215,14 +235,30 @@ public class BrainRulesImportClient implements RulesPdfImporter {
                     pageCount[0],
                     ocrPageCount[0],
                     toStringList(node.path("new_sections"))));
+        } else if ("extracted".equals(event)) {
+            Map<String, String> sections = toStringMap(node.path("sections"));
+            String source = node.path("source_language").asText(null);
+            if (!sections.isEmpty()) {
+                extracted[0] = new RulesImportResult(
+                        sections,
+                        node.path("page_count").asInt(),
+                        node.path("ocr_page_count").asInt(),
+                        source != null ? Map.of(source, sections) : Map.of(),
+                        source,
+                        List.of(),
+                        node.path("split_method").asText(null));
+            }
         } else if ("done".equals(event)) {
             terminated[0] = true;
+            extracted[0] = null;
             callbacks.onDone().accept(new RulesImportResult(
                     toStringMap(node.path("sections")),
                     node.path("page_count").asInt(),
                     node.path("ocr_page_count").asInt(),
                     toLanguageMap(node.path("sections_by_language")),
-                    node.path("source_language").asText(null)));
+                    node.path("source_language").asText(null),
+                    toStringList(node.path("untranslated")),
+                    node.path("split_method").asText(null)));
         }
     }
 

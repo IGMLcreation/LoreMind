@@ -120,3 +120,49 @@ Réponds UNIQUEMENT par un objet JSON valide :
   "scene_merges": [{{"chapter": "nom du chapitre", "into": "nom de la scène à garder",
                      "merge": ["nom à fusionner", ...]}}]}}
 S'il n'y a RIEN à fusionner (cas le plus fréquent) : {{"chapter_merges": [], "scene_merges": []}}"""
+
+
+# --- Aides de l'IA sur une campagne découpée par la structure du livre ------------------------
+# Le texte des scènes vient du livre, mot pour mot, et n'est jamais confié au modèle pour
+# réécriture. Le modèle n'écrit que deux AIDES, courtes et séparées du texte : un synopsis par
+# scène, et les fiches des PNJ nommés.
+AIDS_PROMPT = """Tu aides un MJ à préparer une campagne de jeu de rôle. Voici des SCÈNES tirées
+d'un livre de campagne. Leur texte est celui du livre : il ne sera PAS modifié, et tu ne dois
+PAS le réécrire.
+
+Ta tâche se limite à deux aides, courtes :
+1. Pour CHAQUE scène, un SYNOPSIS de 1 à 2 phrases : ce qui s'y passe, pour que le MJ la
+   retrouve d'un coup d'œil.
+2. Les PNJ NOMMÉS et les créatures UNIQUES (boss) présents dans ces scènes, chacun avec une
+   fiche de 2 à 4 phrases : rôle dans l'histoire, apparence, motivations, où on le rencontre.
+
+Règles IMPÉRATIVES :
+- Ne t'appuie QUE sur le texte fourni. N'invente rien, ne complète pas avec ce que tu sais.
+- Un synopsis par scène, repéré par son numéro "n". Une scène sans matière narrative (bloc de
+  statistiques, table, crédits) reçoit un synopsis vide "".
+- PNJ : écris leur nom EXACTEMENT comme dans le texte. Pas de monstres génériques sans nom
+  (« 3 gobelins », « un loup »). Aucun PNJ nommé → "npcs": [].
+- Un PNJ est un INDIVIDU. Ne relève PAS les peuples, factions, organisations, groupes, lieux,
+  objets, ni les profils de créature (« Légionnaire », « Zombie », « Garde »).
+- Chaque PNJ une seule fois, sous son nom le plus complet, sans son titre (« dame », « capitaine »).
+- Réponds UNIQUEMENT par un objet JSON valide, sans texte autour :
+  {{"scenes": [{{"n": 1, "synopsis": "…"}}], "npcs": [{{"name": "…", "description": "…"}}]}}
+- Rédige les synopsis et les fiches en {language_name}, quelle que soit la langue du texte.
+  Garde tels quels les noms propres.
+
+{scenes}
+
+Renvoie maintenant le JSON."""
+
+OVERVIEW_TITLES = {"fr": "Présentation", "en": "Overview"}
+APPENDIX_ARC_NAMES = {"fr": "Annexes", "en": "Appendices"}
+
+
+def appendix_arc_name(language: str) -> str:
+    """Nom de l'arc qui réunit les annexes du livre (bestiaire, objets, aides de jeu)."""
+    return APPENDIX_ARC_NAMES.get(language, APPENDIX_ARC_NAMES["fr"])
+
+
+def overview_title(language: str) -> str:
+    """Nom de la scène qui porte le texte d'introduction d'une aventure."""
+    return OVERVIEW_TITLES.get(language, OVERVIEW_TITLES["fr"])

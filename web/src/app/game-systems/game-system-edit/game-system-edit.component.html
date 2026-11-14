@@ -137,7 +137,7 @@
 
           <div class="section-list">
             @for (section of visibleSections; track section; let i = $index) {
-              <div class="section-card" [class.collapsed]="section.collapsed">
+              <div class="section-card" #card [class.collapsed]="section.collapsed" [class.editing]="section.editing">
                 <div class="section-head">
                   <button type="button" class="btn-collapse" (click)="toggleCollapse(section)"
                     [attr.aria-expanded]="!section.collapsed">
@@ -153,18 +153,36 @@
                   @if (section.collapsed && section.content.trim()) {
                     <span class="section-size">{{ 'gameSystemEdit.sectionSize' | translate:{ count: section.content.trim().length } }}</span>
                   }
+                  @if (!section.collapsed) {
+                    <button type="button" class="btn-edit" [class.active]="section.editing"
+                      [attr.aria-pressed]="section.editing" (click)="toggleEdit(section, card)">
+                      <lucide-icon [img]="section.editing ? Check : Pencil" [size]="13"></lucide-icon>
+                      {{ (section.editing ? 'gameSystemEdit.sectionDone' : 'gameSystemEdit.sectionEdit') | translate }}
+                    </button>
+                  }
                   <button type="button" class="btn-remove" (click)="removeSection(section)" [title]="'gameSystemEdit.removeSection' | translate">
                     <lucide-icon [img]="Trash2" [size]="14"></lucide-icon>
                   </button>
                 </div>
+                <!-- Lecture par défaut : le markdown est mis en forme. Le texte brut ne s'ouvre
+                     que sur « Modifier » (ou d'office pour une section encore vide). -->
                 @if (!section.collapsed) {
-                  <textarea
-                    class="section-content"
-                    [(ngModel)]="section.content"
-                    [name]="'content-' + i"
-                    rows="6"
-                    [placeholder]="'gameSystemEdit.sectionContentPlaceholder' | translate"
-                  ></textarea>
+                  @if (section.editing) {
+                    <textarea
+                      class="section-content"
+                      [(ngModel)]="section.content"
+                      [name]="'content-' + i"
+                      rows="14"
+                      [placeholder]="'gameSystemEdit.sectionContentPlaceholder' | translate"
+                    ></textarea>
+                    <p class="section-edit-hint">{{ 'gameSystemEdit.sectionEditHint' | translate }}</p>
+                  } @else if (section.content.trim()) {
+                    <div class="section-read" [innerHTML]="section.content | markdown"></div>
+                  } @else {
+                    <button type="button" class="section-empty" (click)="toggleEdit(section, card)">
+                      {{ 'gameSystemEdit.sectionEmpty' | translate }}
+                    </button>
+                  }
                 }
               </div>
             }

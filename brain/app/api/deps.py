@@ -111,14 +111,20 @@ def get_import_rules_use_case(
     settings: Annotated[Settings, Depends(get_settings)],
 ) -> ImportRulesUseCase:
     """Factory du use case d'import de règles PDF (extraction + structuration)."""
-    # Modèle LOCAL → mode segmentation : le LLM ne renvoie que les frontières des
-    # sections (~200 tokens) et le texte original est découpé localement. Réécrire
-    # tout le contenu à ~100 tokens/s prendrait des dizaines de minutes par livre.
-    # Les providers cloud (rapides, grand contexte) gardent la réécriture nettoyée.
+    # Les règles importées doivent correspondre au texte du PDF : l'IA ne le réécrit jamais,
+    # quel que soit le fournisseur.
+    #  - Le livre est d'abord découpé par sa propre structure (signets du PDF, sinon titres
+    #    repérés), sans IA : immédiat, fidèle, identique sur toutes les machines (mesuré sur
+    #    159 livres).
+    #  - Un PDF sans structure passe par l'IA en mode SEGMENTATION : elle ne renvoie que les
+    #    frontières des sections (~200 tokens) et le texte original est découpé tel quel.
+    # La réécriture du contenu par un fournisseur cloud (texte « nettoyé » mais remanié)
+    # n'est plus utilisée.
     return ImportRulesUseCase(
         llm=llm, extractor=_PDF_EXTRACTOR,
         chunk_target_tokens=_effective_import_chunk_tokens(settings),
-        segment_only=settings.llm_provider == "ollama")
+        segment_only=True,
+        structure_first=True)
 
 
 def get_import_campaign_use_case(
@@ -126,11 +132,15 @@ def get_import_campaign_use_case(
     settings: Annotated[Settings, Depends(get_settings)],
 ) -> ImportCampaignUseCase:
     """Factory du use case d'import de campagne PDF (extraction + arborescence)."""
+    # Comme pour les règles : le livre est d'abord rangé d'après sa propre structure, sans IA,
+    # et le texte des scènes est celui du livre. Un modèle local traite les demandes l'une
+    # après l'autre : lui en envoyer plusieurs ne ferait qu'allonger leur attente.
     return ImportCampaignUseCase(
         llm=llm,
         extractor=_PDF_EXTRACTOR,
         chunk_target_tokens=_effective_import_chunk_tokens(settings),
-        map_concurrency=settings.llm_map_concurrency,
+        map_concurrency=1 if settings.llm_provider == "ollama" else settings.llm_map_concurrency,
+        structure_first=True,
     )
 
 
