@@ -208,6 +208,18 @@ async def test_translate_titles_sends_a_long_list_in_several_calls():
 
 
 
+async def test_translated_titles_keep_the_path_separator():
+    class TitlesLLM:
+        async def generate(self, prompt: str, *, output_format=None, temperature=None) -> str:
+            return ('{"titles": {"Magic › Fire Spells": "Magie > Sorts de feu", "Combat": "Combat",'
+                    ' "Gear › A > B": "Équipement › A > B"}}')
+
+    titles = await rules_translation.RulesTranslator(TitlesLLM()).translate_titles(
+        ["Magic › Fire Spells", "Combat", "Gear › A > B"], "en", "fr")
+    assert titles == {"Magic › Fire Spells": "Magie › Sorts de feu", "Combat": "Combat",
+                      "Gear › A > B": "Équipement › A > B"}
+
+
 # --- glossaire des termes de jeu ---------------------------------------------------------------
 
 _STAT_BLOCK = ("Tiny beast, unaligned\n\nArmor Class 12 Hit Points 22 (4d6 + 8) Speed 10 ft., fly 40 ft.\n\n"

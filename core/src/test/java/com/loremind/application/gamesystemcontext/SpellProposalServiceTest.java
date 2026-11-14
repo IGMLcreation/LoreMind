@@ -95,6 +95,24 @@ class SpellProposalServiceTest {
     }
 
     @Test
+    void validate_accepteUnPassageQuiCourtSurPlusieursLignesDuTexte() {
+        // Un sort dont le titre porte aussi son coût (« Shadow Trap 1 Action ») : sa description
+        // s'ouvre sur « 1 Action », trop court pour faire foi. Le Brain cite donc le début de la
+        // description sur plusieurs lignes, réunies par une espace.
+        String rules = "TIER 1\n\n### Shadow Trap 1 Action\n\n"
+                + "Reaction: When an enemy moves next to an ally within Reach 8.\n\nDamage: 2d12.";
+        List<SpellCandidate> candidates = List.of(
+                new SpellCandidate("Shadow Trap", "1", "", "TIER 1\n\n1 Action\n\nReaction: When an enemy moves.",
+                        Map.of(), "1 Action Reaction: When an enemy moves next to an ally within Reach 8."),
+                new SpellCandidate("Shadow Trap bis", "1", "", "1 Action", Map.of(), "1 Action"));
+
+        Proposal proposal = SpellProposalService.validate(candidates, rules, List.of(), List.of());
+
+        assertThat(proposal.spells()).extracting(ProposedSpell::name).containsExactly("Shadow Trap");
+        assertThat(proposal.dropped()).isEqualTo(1);
+    }
+
+    @Test
     void validate_neReproposePasUnSortConnuOuRepete_sansLeCompterCommeEcarte() {
         Proposal proposal = SpellProposalService.validate(
                 List.of(candidate("ÉCLAIR DE GIVRE", FROST), candidate("Voile de brume", VEIL),

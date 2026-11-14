@@ -75,6 +75,8 @@ def spell_extraction_prompt(system_name: str, section_title: str, text: str,
         "seulement cité, sans que le texte décrive son effet, n'est pas relevé.\n"
         "- Ne relève pas les règles générales de magie (comment lancer un sort, ce que coûte la "
         "magie) : seulement les sorts eux-mêmes.\n"
+        "- Un OBJET n'est pas un sort, même s'il permet d'en lancer un : ne relève ni parchemin, "
+        "ni baguette, ni potion, ni flacon, ni anneau, ni aucun autre objet magique.\n"
         '- Si le texte ne décrit aucun sort, renvoie {"spells": []}.\n'
         "- Garde la langue du texte : ne traduis pas les noms.\n"
         "Renvoie maintenant le JSON."

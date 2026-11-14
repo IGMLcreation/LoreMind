@@ -15,6 +15,11 @@ describe('spell-proposal.util', () => {
     expect(looksLikeMagic('SPELLS')).toBe(true);
     expect(looksLikeMagic('Prières et miracles')).toBe(true);
     expect(looksLikeMagic('Combat')).toBe(false);
+    // Un parchemin ou une baguette permet de lancer un sort, mais n'en est pas un.
+    expect(looksLikeMagic('Équipement › Parchemins de sorts et Baguettes')).toBe(false);
+    expect(looksLikeMagic('Equipment › Spell Scrolls & Wands')).toBe(false);
+    expect(looksLikeMagic('Equipment › Magical Items')).toBe(false);
+    expect(looksLikeMagic('Magie › Sorts radiants')).toBe(true);
     expect(suggestedSections([{ title: 'Combat', content: 'x' }, { title: 'Cast Spell', content: 'x' },
       { title: 'Mage', content: 'x' }])).toEqual(['Cast Spell', 'Mage']);
     expect(suggestedSections([{ title: 'Combat', content: 'x' }])).toEqual([]);

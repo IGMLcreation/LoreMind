@@ -1,4 +1,5 @@
 """Catalogue de sorts : relevé des sorts décrits dans un morceau de règles."""
+import logging
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -8,10 +9,16 @@ from app.api.deps import get_llm_provider
 from app.application.llm_json import load_json_object
 from app.application.llm_retry import generate_with_retry
 from app.application.prompts import spell_extraction as spell_prompts
-from app.application.spell_location import locate_spells
+from app.application.spell_location import locate_spells, named_by_a_heading, unclaimed_headings
 from app.domain.ports import LLMProvider, LLMProviderError
 
 router = APIRouter()
+logger = logging.getLogger(__name__)
+
+# Un petit modèle s'arrête parfois après quelques sorts. Quand les sorts du morceau sont des
+# intertitres et qu'une bonne part reste sans sort, il est relancé sur ceux qui manquent.
+MAX_PASSES = 3
+_MISSING_SHARE = 0.25
 
 # Schéma de sortie : passé tel quel aux modèles locaux (sortie structurée), traduit en mode
 # JSON par les fournisseurs cloud.
@@ -86,20 +93,43 @@ async def generate_spell_extraction(
     """
     if not body.text.strip():
         raise HTTPException(status_code=422, detail="Aucun texte de règles fourni.")
-    prompt = spell_prompts.spell_extraction_prompt(
-        body.system_name, body.section_title, body.text,
-        [f.model_dump() for f in body.fields], body.avoid)
-    try:
-        # Température basse : on relève ce qui est écrit, on n'écrit rien.
-        raw = await generate_with_retry(llm, prompt, output_format=_SPELLS_SCHEMA, temperature=0.1)
-    except LLMProviderError as exc:
-        raise HTTPException(status_code=502, detail=str(exc)) from exc
-
-    parsed, _ = load_json_object(raw)
-    if not isinstance(parsed, dict):
-        raise HTTPException(status_code=502, detail="Le modèle n'a pas renvoyé de liste de sorts exploitable.")
+    fields = [f.model_dump() for f in body.fields]
+    entries: list = []
+    spells = []
+    for attempt in range(MAX_PASSES):
+        avoid = [*body.avoid, *(spell.name for spell in spells)]
+        prompt = spell_prompts.spell_extraction_prompt(
+            body.system_name, body.section_title, body.text, fields, avoid)
+        try:
+            # Température basse : on relève ce qui est écrit, on n'écrit rien.
+            raw = await generate_with_retry(llm, prompt, output_format=_SPELLS_SCHEMA, temperature=0.1)
+        except LLMProviderError as exc:
+            if attempt == 0:
+                raise HTTPException(status_code=502, detail=str(exc)) from exc
+            break   # une relance en échec ne retire rien à ce qui est déjà relevé
+        parsed, _ = load_json_object(raw)
+        if not isinstance(parsed, dict):
+            if attempt == 0:
+                raise HTTPException(status_code=502,
+                                    detail="Le modèle n'a pas renvoyé de liste de sorts exploitable.")
+            break
+        answer = parsed.get("spells")
+        # D'une relance, seuls comptent les sorts que nomme un intertitre encore sans sort : le
+        # modèle, poussé à en trouver d'autres, ne doit pas découper les sorts déjà relevés.
+        fresh = answer if attempt == 0 else named_by_a_heading(answer, unclaimed_headings(body.text, spells))
+        before = len(spells)
+        entries.extend(fresh if isinstance(fresh, list) else [])
+        spells = locate_spells(entries, body.text, body.section_title)
+        missing = unclaimed_headings(body.text, spells)
+        headings = len(missing) + len(spells)
+        if not spells or len(spells) <= before and attempt > 0:
+            break
+        if len(missing) < 2 or len(missing) < _MISSING_SHARE * headings:
+            break
+        logger.info("Relevé de sorts « %s » : %s sort(s) relevé(s), %s intertitre(s) sans sort — relance.",
+                    body.section_title, len(spells), len(missing))
     return SpellExtractionResponseDTO(spells=[
         ExtractedSpellDTO(name=spell.name, level=spell.level, school=spell.school,
                           description=spell.description, values=spell.values, excerpt=spell.excerpt)
-        for spell in locate_spells(parsed.get("spells"), body.text, body.section_title)
+        for spell in spells
     ])

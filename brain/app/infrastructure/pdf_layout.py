@@ -45,6 +45,21 @@ COLUMN_SPILL = 0.1
 # Un blanc horizontal d'au moins cette part de la hauteur de page, commun à toutes les
 # colonnes, sépare deux bandes (l'espace entre deux paragraphes est bien plus petit).
 BAND_GAP = 0.03
+# Un « grand titre » : un bloc court dont les caractères font au moins cette fois la taille du
+# texte courant de la page.
+TITLE_RATIO = 1.5
+TITLE_CHARS = 80
+# Une ligne plus grosse que le texte courant dans ce rapport est un intertitre, pas une cellule :
+# deux intertitres à la même hauteur dans deux colonnes ne font pas une rangée de tableau.
+SUBTITLE_RATIO = 1.25
+# Deux rangées d'un même tableau se suivent de près (en tailles de caractères) et leurs
+# premières cellules sont alignées (en points).
+ROW_PITCH = 3.0
+ROW_ALIGN = 6.0
+# Blanc maximal (en tailles de caractères) entre deux cellules d'une rangée isolée.
+LONE_ROW_GAP = 5.0
+# Une page plus large que haute dans ce rapport est une double page : chaque moitié a ses titres.
+SPREAD_RATIO = 1.2
 
 
 @dataclass(frozen=True)
@@ -120,6 +135,7 @@ def _gather_rows(blocks: list[LayoutBlock], height: float) -> list[LayoutBlock]:
     la même colonne. La rangée prend la place de sa cellule de gauche ; les blocs vidés de
     leurs lignes disparaissent."""
     columns = _columns(blocks, height)
+    body = _body_size(blocks)
     entries = [
         (b, i, line) for b, block in enumerate(blocks) for i, line in enumerate(block.lines)
         if not _is_edge(line.y0, line.y1, height)
@@ -139,7 +155,8 @@ def _gather_rows(blocks: list[LayoutBlock], height: float) -> list[LayoutBlock]:
     def zone(block_rank: int, line: LayoutLine) -> int:
         """Zone où chercher les cellules voisines : la colonne de la ligne si son bloc est une
         rangée, sinon son seul bloc (cellules d'un même bloc, tableau hors des colonnes)."""
-        column = (_column_of(line, columns) if columns else 0) if single_row[block_rank] else -1
+        subtitle = body > 0 and line.size >= SUBTITLE_RATIO * body
+        column = (_column_of(line, columns) if columns else 0) if single_row[block_rank] and not subtitle else -1
         return column if column != -1 else -(block_rank + 2)
 
     keyed = sorted(((zone(b, line), line.y1, b, i, line) for b, i, line in entries), key=lambda e: (e[0], e[1]))
@@ -157,12 +174,16 @@ def _gather_rows(blocks: list[LayoutBlock], height: float) -> list[LayoutBlock]:
     merged: dict[tuple[int, int], LayoutLine] = {}     # (bloc, ligne) de gauche → rangée
     removed: set[tuple[int, int]] = set()
     widened: dict[int, float] = {}
-    for cells in groups:
-        if len(cells) < 2:
-            continue
-        cells.sort(key=lambda c: c[2].x0)
+    rows = [sorted(cells, key=lambda c: c[2].x0) for cells in groups if len(cells) >= 2]
+    for cells in rows:
         if any(right[2].x0 < left[2].x1 + MIN_CELL_GAP for left, right in zip(cells, cells[1:])):
             continue  # des lignes qui se chevauchent ne sont pas des cellules
+        # Des lignes de blocs différents à la même hauteur sont une rangée si leurs cellules se
+        # touchent presque, ou si le tableau continue. Éloignées et seules, ce sont deux bouts
+        # de texte de deux colonnes (l'étiquette d'un sort à gauche, celle d'un autre à droite).
+        if (len({b for b, _, _ in cells}) > 1 and not _close_cells(cells)
+                and not any(_neighbour_rows(cells, other) for other in rows)):
+            continue
         b, i, first = cells[0]
         texts = [c[2].text for c in cells]
         if len(cells) == 2 and len(texts[0]) <= 3 and all(c[2].cells == 1 for c in cells):
@@ -182,6 +203,30 @@ def _gather_rows(blocks: list[LayoutBlock], height: float) -> list[LayoutBlock]:
         if lines:
             out.append(LayoutBlock(block.x0, block.y0, max(block.x1, widened.get(b, 0.0)), block.y1, lines))
     return out
+
+
+def _close_cells(row: list[tuple[int, int, LayoutLine]]) -> bool:
+    """Cellules assez proches pour former une rangée à elles seules (« 15-16 | Texte »)."""
+    return all(right[2].x0 - left[2].x1 <= LONE_ROW_GAP * max(left[2].size, right[2].size)
+               for left, right in zip(row, row[1:]))
+
+
+def _neighbour_rows(row: list[tuple[int, int, LayoutLine]], other: list[tuple[int, int, LayoutLine]]) -> bool:
+    """Deux rangées voisines d'un même tableau : l'une près de l'autre, leurs deux premières
+    cellules alignées (à gauche, à droite ou au centre : une colonne de nombres s'aligne à droite).
+    Le titre d'un sort et son coût, sur une ligne, ne font pas un tableau avec les étiquettes
+    de niveau des colonnes voisines."""
+    if row is other:
+        return False
+    first, second = row[0][2], other[0][2]
+    if not 0 < abs(first.y0 - second.y0) <= ROW_PITCH * max(first.size, second.size):
+        return False
+
+    def aligned(a: LayoutLine, b: LayoutLine) -> bool:
+        return (abs(a.x0 - b.x0) <= ROW_ALIGN or abs(a.x1 - b.x1) <= ROW_ALIGN
+                or abs((a.x0 + a.x1) - (b.x0 + b.x1)) <= 2 * ROW_ALIGN)
+
+    return all(aligned(mine[2], theirs[2]) for mine, theirs in zip(row[:2], other[:2]))
 
 
 def _goes_backward(blocks: list[LayoutBlock], width: float) -> bool:
@@ -322,12 +367,65 @@ def without_margin_tabs(blocks: list[LayoutBlock], width: float) -> list[LayoutB
     return out
 
 
+def _body_size(blocks: list[LayoutBlock]) -> float:
+    """Taille de caractères du texte courant : celle qui porte le plus de texte sur la page."""
+    weight: dict[float, int] = {}
+    for block in blocks:
+        for line in block.lines:
+            weight[line.size] = weight.get(line.size, 0) + len(line.text)
+    return max(weight, key=lambda size: weight[size]) if weight else 0.0
+
+
+def hoist_titles(blocks: list[LayoutBlock], width: float, height: float) -> list[LayoutBlock]:
+    """Remet à sa place un grand titre dessiné après le texte qu'il coiffe.
+
+    Certains PDF tracent d'abord le contenu d'une page, puis ses grands titres par-dessus : lus
+    dans cet ordre, le titre arrive après son texte, qui se retrouve rangé sous le titre
+    précédent (les sorts nécrotiques sous « Radiant Spells »). Un grand titre remonte donc
+    devant les blocs qui le précèdent dans le PDF alors qu'ils sont SOUS lui dans la page, à
+    son aplomb. On s'arrête au premier bloc qui est au-dessus de lui, ou qui barre la page.
+    Dans une double page, un titre ne sort pas de sa moitié."""
+    body = _body_size(blocks)
+    if not body or width <= 0:
+        return blocks
+    spread = width >= SPREAD_RATIO * height
+    out = list(blocks)
+    for title in blocks:
+        if _is_edge(title.y0, title.y1, height) or title.chars > TITLE_CHARS or not title.lines \
+                or min(line.size for line in title.lines) < TITLE_RATIO * body:
+            continue
+        low, high = 0.0, width
+        if spread:
+            low, high = (0.0, width / 2) if (title.x0 + title.x1) / 2 < width / 2 else (width / 2, width)
+        zone = [title.x0, title.x1]
+        position = next(i for i, block in enumerate(out) if block is title)
+        target = None
+        for index in range(position - 1, -1, -1):
+            other = out[index]
+            if _is_edge(other.y0, other.y1, height):
+                continue
+            if other.x1 - other.x0 >= WIDE_RATIO * (high - low):
+                break                                   # un bloc qui barre la page : une autre bande
+            center = (other.x0 + other.x1) / 2
+            if other.x1 <= zone[0] or other.x0 >= zone[1] or not low <= center <= high:
+                continue                                # ailleurs dans la page
+            # La boîte d'un gros titre déborde sous ses lettres : un bloc est « sous » le titre
+            # dès qu'il commence sous son milieu.
+            if other.y0 < (title.y0 + title.y1) / 2:
+                break                                   # au-dessus du titre : il est à sa place
+            target = index
+            zone = [max(low, min(zone[0], other.x0)), min(high, max(zone[1], other.x1))]
+        if target is not None:
+            out.insert(target, out.pop(position))
+    return out
+
+
 def place_lines(blocks: list[LayoutBlock], width: float, height: float) -> list[PlacedLine]:
     """Lignes d'une page dans l'ordre de lecture, rangées de tableau réunies."""
     blocks = without_overprints(without_margin_tabs([b for b in blocks if b.lines], width))
     if not blocks:
         return []
-    ordered = reading_order(_gather_rows(blocks, height), width, height)
+    ordered = hoist_titles(reading_order(_gather_rows(blocks, height), width, height), width, height)
     out: list[PlacedLine] = []
     for rank, block in enumerate(ordered):
         for line in block.lines:

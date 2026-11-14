@@ -202,7 +202,11 @@ class RulesTranslator:
             mapping = parsed.get("titles") if isinstance(parsed, dict) else None
             for title in batch:
                 value = mapping.get(title) if isinstance(mapping, dict) else None
-                out[title] = str(value).strip() if isinstance(value, str) and value.strip() else title
+                translated = str(value).strip() if isinstance(value, str) and value.strip() else title
+                # Le séparateur des niveaux d'un titre (« Magic › Fire Spells ») reste le même.
+                if " › " in title and " › " not in translated:
+                    translated = translated.replace(" > ", " › ")
+                out[title] = translated
         return out
 
     async def translate_content(self, text: str, source: str, target: str) -> str:

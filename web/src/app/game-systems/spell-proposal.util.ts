@@ -29,12 +29,19 @@ export const MAX_CHUNK_CHARS = 8_000;
 const MAGIC_WORDS = ['magie', 'magic', 'sort', 'spell', 'incantation', 'grimoire', 'pouvoir', 'power', 'prière',
   'priere', 'prayer', 'rituel', 'ritual', 'arcane', 'miracle', 'enchantement', 'mage', 'wizard', 'sorcier', 'cantrip'];
 
+/**
+ * Mots qui signalent une section d'équipement : un parchemin ou une baguette permet de lancer un
+ * sort, mais n'en est pas un. Ces sections ne sont pas cochées d'office (on peut les cocher).
+ */
+const ITEM_WORDS = ['équipement', 'equipement', 'equipment', 'objet', 'item', 'parchemin', 'scroll', 'baguette',
+  'wand', 'potion', 'trésor', 'tresor', 'treasure', 'butin', 'loot'];
+
 const key = (name: string | null | undefined): string => (name ?? '').trim().toLowerCase();
 
 /** Le titre de cette section laisse-t-il penser qu'elle décrit des sorts ? */
 export function looksLikeMagic(title: string): boolean {
   const lower = key(title);
-  return MAGIC_WORDS.some(word => lower.includes(word));
+  return MAGIC_WORDS.some(word => lower.includes(word)) && !ITEM_WORDS.some(word => lower.includes(word));
 }
 
 /** Sections cochées d'office : celles qui parlent de magie ; à défaut, aucune. */
